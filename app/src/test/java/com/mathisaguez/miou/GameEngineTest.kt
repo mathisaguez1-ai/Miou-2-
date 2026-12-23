@@ -94,4 +94,19 @@ class GameEngineTest {
         assertEquals(1_000, engine.bestMeters)
         assertFalse(engine.isNewRecord)
     }
+
+    @Test
+    fun largeBushesAreGenerated() {
+        val randomValues = ArrayDeque(listOf(0f, 0.99f, 0.99f, 0.5f))
+        val engine = GameEngine(random = { randomValues.removeFirst() })
+        engine.configure(360f, 640f)
+        engine.start()
+
+        engine.update(2.2f)
+
+        val bush = engine.obstacles.single()
+        assertTrue(bush.large)
+        assertTrue(bush.height >= 52f)
+        assertTrue(bush.width >= 48f)
+    }
 }

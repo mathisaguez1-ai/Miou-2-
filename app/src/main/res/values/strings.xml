@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Miou Runner</string>
+    <string name="app_name">Miou</string>
     <string name="distance_label">DISTANCE</string>
     <string name="record_label">RECORD</string>
     <string name="distance_value">%1$d m</string>
-    <string name="start_title">MIOU RUNNER</string>
+    <string name="start_title">Miou</string>
     <string name="start_subtitle">Cours, saute et évite les obstacles !</string>
     <string name="jump_hint">Touche pour sauter</string>
     <string name="duck_hint">Glisse vers le bas pour te baisser</string>
