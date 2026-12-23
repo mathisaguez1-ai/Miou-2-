@@ -109,4 +109,37 @@ class GameEngineTest {
         assertTrue(bush.height >= 52f)
         assertTrue(bush.width >= 48f)
     }
+
+    @Test
+    fun fencesAreGeneratedInLandscape() {
+        val engine = GameEngine(random = { 0f })
+        engine.configure(640f, 360f)
+        assertEquals(640f, engine.width, 0.001f)
+        assertEquals(288f, engine.groundY, 0.001f)
+        engine.start()
+        var fenceSeen = false
+        var frames = 0
+
+        while (!fenceSeen && engine.state == GameEngine.State.RUNNING && frames < 900) {
+            val nextObstacle = engine.obstacles
+                .filter { it.x + it.width > 60f }
+                .minByOrNull { it.x }
+            if (nextObstacle != null) {
+                when (nextObstacle.type) {
+                    GameEngine.ObstacleType.BUSH, GameEngine.ObstacleType.FENCE -> {
+                        if (nextObstacle.x in 80f..150f && engine.isOnGround) engine.jump()
+                    }
+                    GameEngine.ObstacleType.PIGEON_LOW -> engine.setDucking(nextObstacle.x < 150f)
+                    GameEngine.ObstacleType.PIGEON_HIGH -> engine.setDucking(false)
+                }
+            } else {
+                engine.setDucking(false)
+            }
+            if (engine.obstacles.any { it.type == GameEngine.ObstacleType.FENCE }) fenceSeen = true
+            engine.update(1f / 60f)
+            frames++
+        }
+
+        assertTrue(fenceSeen)
+    }
 }
