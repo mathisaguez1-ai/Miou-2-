@@ -229,10 +229,10 @@ class GameEngine(
     }
 
     private fun groupRequested(difficulty: Float): Boolean =
-        distanceMeters >= GROUP_MIN_DISTANCE && random() < GROUP_CHANCE + difficulty * 0.25f
+        distanceMeters >= GROUP_MIN_DISTANCE && random() < GROUP_CHANCE + difficulty * 0.35f
 
     private fun spawnGroup(type: ObstacleType) {
-        val groupSize = 2 + if (random() < 0.45f) 1 else 0
+        val groupSize = 2 + (if (random() < 0.5f) 1 else 0) + (if (random() < 0.25f) 1 else 0)
         var nextX = width + 12f
         var totalWidth = 0f
         var index = 0
@@ -266,7 +266,7 @@ class GameEngine(
         const val DEFAULT_WIDTH = 640f
         const val DEFAULT_HEIGHT = 360f
         const val GROUND_MARGIN = 72f
-        const val BASE_SPEED = 198f
+        const val BASE_SPEED = 220f
         const val MAX_SPEED_BONUS = 220f
         const val SPEED_GAIN_PER_METER = 1.4f
         const val METERS_PER_SPEED_UNIT = 24f
@@ -288,9 +288,9 @@ class GameEngine(
         const val LOW_PIGEON_OFFSET = 28f
         const val HIGH_PIGEON_OFFSET = 88f
         const val OBSTACLE_CLEANUP_MARGIN = 20f
-        const val GROUP_MIN_DISTANCE = 90f
-        const val GROUP_CHANCE = 0.10f
+        const val GROUP_MIN_DISTANCE = 75f
+        const val GROUP_CHANCE = 0.18f
         const val GROUP_OVERLAP = 2f
-        const val MAX_GROUP_WIDTH = 132f
+        const val MAX_GROUP_WIDTH = 140f
     }
 }

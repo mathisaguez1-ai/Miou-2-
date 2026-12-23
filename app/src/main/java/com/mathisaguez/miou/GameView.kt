@@ -42,6 +42,7 @@ class GameView @JvmOverloads constructor(
 
     private var lastFrameNanos = 0L
     private var animationSeconds = 0f
+    private var decorationSeconds = 0f
     private var paused = false
     private var previousState = engine.state
     private var gameOverShownAt = 0L
@@ -54,6 +55,9 @@ class GameView @JvmOverloads constructor(
     private var loserSoundId = 0
     private var loserSoundLoaded = false
     private var pendingLoserSound = false
+    private var fireworkSoundId = 0
+    private var fireworkSoundLoaded = false
+    private var pendingFireworkSound = false
 
     private val fireworkRandom = Random()
     private val fireworkRockets = mutableListOf<FireworkRocket>()
@@ -74,16 +78,24 @@ class GameView @JvmOverloads constructor(
             .setMaxStreams(2)
             .setAudioAttributes(audioAttributes)
             .build()
-        soundPool?.setOnLoadCompleteListener { _, _, status ->
-            if (status == 0) {
-                loserSoundLoaded = true
-                if (pendingLoserSound) {
+        soundPool?.setOnLoadCompleteListener { _, soundId, status ->
+            if (status == 0 && soundId != 0) {
+                when (soundId) {
+                    loserSoundId -> loserSoundLoaded = true
+                    fireworkSoundId -> fireworkSoundLoaded = true
+                }
+                if (pendingLoserSound && loserSoundLoaded) {
                     pendingLoserSound = false
                     playLoserSound()
+                }
+                if (pendingFireworkSound && fireworkSoundLoaded) {
+                    pendingFireworkSound = false
+                    playFireworkSound()
                 }
             }
         }
         loserSoundId = soundPool?.load(context, R.raw.loser_sound, 1) ?: 0
+        fireworkSoundId = soundPool?.load(context, R.raw.firework_sound, 1) ?: 0
     }
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
@@ -127,6 +139,7 @@ class GameView @JvmOverloads constructor(
         lastFrameNanos = now
 
         if (!paused) {
+            decorationSeconds += deltaSeconds
             if (engine.state == GameEngine.State.RUNNING) {
                 engine.update(deltaSeconds)
                 animationSeconds += deltaSeconds
@@ -242,6 +255,14 @@ class GameView @JvmOverloads constructor(
         }
     }
 
+    private fun playFireworkSound() {
+        if (fireworkSoundLoaded) {
+            soundPool?.play(fireworkSoundId, 1f, 1f, 1, 0, 1f)
+        } else {
+            pendingFireworkSound = true
+        }
+    }
+
     private fun resetFireworks() {
         fireworksActive = false
         fireworksElapsed = 0f
@@ -253,6 +274,7 @@ class GameView @JvmOverloads constructor(
         resetFireworks()
         fireworksActive = true
         nextRocketAt = 0.05f
+        playFireworkSound()
     }
 
     private fun updateFireworks(deltaSeconds: Float) {
@@ -361,8 +383,25 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun drawBackground(canvas: Canvas) {
+        val sunX = engine.width - 54f
+        val sunY = 104f
+        fillPaint.color = Color.argb(60, 255, 214, 112)
+        canvas.drawCircle(sunX, sunY, 42f, fillPaint)
         fillPaint.color = SUN
-        canvas.drawCircle(engine.width - 54f, 104f, 30f, fillPaint)
+        canvas.drawCircle(sunX, sunY, 30f, fillPaint)
+        strokePaint.color = SUN
+        strokePaint.strokeWidth = 3f
+        for (ray in 0 until 8) {
+            val angle = ray * (PI / 4).toFloat() + decorationSeconds * 0.15f
+            val outer = 42f + sin(decorationSeconds * 2f + ray) * 2f
+            canvas.drawLine(
+                sunX + cos(angle) * 36f,
+                sunY + sin(angle) * 36f,
+                sunX + cos(angle) * outer,
+                sunY + sin(angle) * outer,
+                strokePaint,
+            )
+        }
         val cloudShift = (engine.distanceMeters * 0.8f) % (engine.width + 120f)
         drawCloud(canvas, 42f - cloudShift, 104f, 1f)
         drawCloud(canvas, 202f - cloudShift, 142f, 0.72f)
@@ -373,10 +412,10 @@ class GameView @JvmOverloads constructor(
 
     private fun drawCloud(canvas: Canvas, x: Float, y: Float, scale: Float) {
         fillPaint.color = CLOUD
-        canvas.drawRect(x, y, x + 54f * scale, y + 18f * scale, fillPaint)
-        canvas.drawRect(x + 12f * scale, y - 12f * scale, x + 34f * scale, y + 6f * scale, fillPaint)
-        canvas.drawRect(x + 28f * scale, y - 20f * scale, x + 46f * scale, y + 4f * scale, fillPaint)
-        canvas.drawRect(x - 10f * scale, y + 6f * scale, x + 64f * scale, y + 18f * scale, fillPaint)
+        canvas.drawCircle(x + 14f * scale, y + 10f * scale, 12f * scale, fillPaint)
+        canvas.drawCircle(x + 32f * scale, y + 4f * scale, 16f * scale, fillPaint)
+        canvas.drawCircle(x + 50f * scale, y + 12f * scale, 11f * scale, fillPaint)
+        canvas.drawRect(x + 8f * scale, y + 10f * scale, x + 56f * scale, y + 22f * scale, fillPaint)
     }
 
     private fun drawGardenBackground(canvas: Canvas) {
@@ -386,19 +425,30 @@ class GameView @JvmOverloads constructor(
             fillPaint.color = HEDGE_DARK
             canvas.drawRect(x + 10f, engine.groundY - 34f, x + 150f, engine.groundY, fillPaint)
             fillPaint.color = HEDGE
-            canvas.drawRect(x + 20f, engine.groundY - 44f, x + 70f, engine.groundY - 20f, fillPaint)
-            canvas.drawRect(x + 80f, engine.groundY - 38f, x + 140f, engine.groundY - 20f, fillPaint)
+            canvas.drawCircle(x + 40f, engine.groundY - 36f, 18f, fillPaint)
+            canvas.drawCircle(x + 75f, engine.groundY - 40f, 22f, fillPaint)
+            canvas.drawCircle(x + 115f, engine.groundY - 36f, 18f, fillPaint)
+            canvas.drawRect(x + 20f, engine.groundY - 30f, x + 140f, engine.groundY - 18f, fillPaint)
 
             fillPaint.color = TREE_TRUNK
             canvas.drawRect(x + 92f, engine.groundY - 82f, x + 102f, engine.groundY - 28f, fillPaint)
+            canvas.drawRect(x + 78f, engine.groundY - 66f, x + 94f, engine.groundY - 60f, fillPaint)
+            canvas.drawRect(x + 100f, engine.groundY - 74f, x + 116f, engine.groundY - 68f, fillPaint)
             fillPaint.color = HEDGE_DARK
-            canvas.drawRect(x + 68f, engine.groundY - 124f, x + 126f, engine.groundY - 78f, fillPaint)
-            canvas.drawRect(x + 80f, engine.groundY - 140f, x + 114f, engine.groundY - 112f, fillPaint)
+            canvas.drawCircle(x + 96f, engine.groundY - 112f, 34f, fillPaint)
+            canvas.drawCircle(x + 70f, engine.groundY - 96f, 22f, fillPaint)
+            canvas.drawCircle(x + 122f, engine.groundY - 96f, 22f, fillPaint)
             fillPaint.color = HEDGE
-            canvas.drawRect(x + 76f, engine.groundY - 116f, x + 118f, engine.groundY - 84f, fillPaint)
-            canvas.drawRect(x + 88f, engine.groundY - 132f, x + 106f, engine.groundY - 112f, fillPaint)
+            canvas.drawCircle(x + 92f, engine.groundY - 118f, 26f, fillPaint)
+            canvas.drawCircle(x + 72f, engine.groundY - 100f, 16f, fillPaint)
+            canvas.drawCircle(x + 118f, engine.groundY - 100f, 16f, fillPaint)
             fillPaint.color = BUSH_LIGHT
-            canvas.drawRect(x + 84f, engine.groundY - 122f, x + 96f, engine.groundY - 112f, fillPaint)
+            canvas.drawCircle(x + 84f, engine.groundY - 128f, 10f, fillPaint)
+            canvas.drawCircle(x + 106f, engine.groundY - 110f, 7f, fillPaint)
+            fillPaint.color = PINK
+            canvas.drawCircle(x + 76f, engine.groundY - 108f, 3.5f, fillPaint)
+            canvas.drawCircle(x + 108f, engine.groundY - 122f, 3.5f, fillPaint)
+            canvas.drawCircle(x + 98f, engine.groundY - 92f, 3.5f, fillPaint)
             x += 180f
         }
 
@@ -406,10 +456,12 @@ class GameView @JvmOverloads constructor(
         canvas.drawRect(0f, engine.groundY - 18f, engine.width, engine.groundY, fillPaint)
         fillPaint.color = HEDGE
         var hedgeX = -((engine.distanceMeters * 0.5f) % 60f)
-        while (hedgeX < engine.width) {
-            canvas.drawRect(hedgeX, engine.groundY - 28f, hedgeX + 34f, engine.groundY - 12f, fillPaint)
+        while (hedgeX < engine.width + 60f) {
+            canvas.drawCircle(hedgeX + 15f, engine.groundY - 20f, 16f, fillPaint)
+            canvas.drawCircle(hedgeX + 45f, engine.groundY - 24f, 16f, fillPaint)
             hedgeX += 60f
         }
+        canvas.drawRect(0f, engine.groundY - 14f, engine.width, engine.groundY, fillPaint)
     }
 
     private fun drawGround(canvas: Canvas) {
@@ -426,6 +478,16 @@ class GameView @JvmOverloads constructor(
             canvas.drawLine(x, engine.groundY + 22f, x + 15f, engine.groundY + 22f, strokePaint)
             x += 42f
         }
+        strokePaint.color = GROUND_LINE
+        strokePaint.strokeWidth = 2f
+        val tuftOffset = (engine.distanceMeters * 2.2f) % 70f
+        var tuftX = -tuftOffset
+        while (tuftX < engine.width) {
+            canvas.drawLine(tuftX, engine.groundY + 40f, tuftX + 3f, engine.groundY + 33f, strokePaint)
+            canvas.drawLine(tuftX + 3f, engine.groundY + 40f, tuftX + 3f, engine.groundY + 31f, strokePaint)
+            canvas.drawLine(tuftX + 6f, engine.groundY + 40f, tuftX + 3f, engine.groundY + 34f, strokePaint)
+            tuftX += 70f
+        }
         drawGardenFlowers(canvas)
     }
 
@@ -438,10 +500,19 @@ class GameView @JvmOverloads constructor(
             strokePaint.color = STEM
             strokePaint.strokeWidth = 2f
             canvas.drawLine(x + 8f, engine.groundY + 30f, x + 8f, flowerY, strokePaint)
-            fillPaint.color = if (index % 2 == 0) PINK else Color.WHITE
-            canvas.drawRect(x + 3f, flowerY - 6f, x + 13f, flowerY + 2f, fillPaint)
+            fillPaint.color = STEM
+            canvas.drawCircle(x + 12f, engine.groundY + 22f, 3f, fillPaint)
+            fillPaint.color = when (index % 3) {
+                0 -> PINK
+                1 -> Color.WHITE
+                else -> Color.rgb(186, 104, 200)
+            }
+            canvas.drawCircle(x + 4f, flowerY - 2f, 3.5f, fillPaint)
+            canvas.drawCircle(x + 12f, flowerY - 2f, 3.5f, fillPaint)
+            canvas.drawCircle(x + 8f, flowerY - 7f, 3.5f, fillPaint)
+            canvas.drawCircle(x + 8f, flowerY + 2f, 3.5f, fillPaint)
             fillPaint.color = SUN
-            canvas.drawRect(x + 7f, flowerY - 3f, x + 9f, flowerY - 1f, fillPaint)
+            canvas.drawCircle(x + 8f, flowerY - 2.5f, 2.5f, fillPaint)
             x += 90f
             index++
         }
@@ -521,27 +592,34 @@ class GameView @JvmOverloads constructor(
         val top = bottom - obstacle.height
         val width = obstacle.width
         val height = obstacle.height
+        val centerX = left + width / 2f
+        val mainRadius = minOf(height * 0.46f, width * 0.5f)
+        val sideRadius = minOf(height * 0.34f, width * 0.26f)
 
         fillPaint.color = BUSH_DARK
-        canvas.drawRect(left + width * 0.12f, top + height * 0.42f, right - width * 0.12f, bottom, fillPaint)
-        canvas.drawRect(left + width * 0.25f, top + height * 0.22f, right - width * 0.25f, bottom - height * 0.08f, fillPaint)
+        canvas.drawRect(left + width * 0.18f, bottom - height * 0.22f, right - width * 0.18f, bottom, fillPaint)
+        canvas.drawCircle(centerX, bottom - mainRadius, mainRadius, fillPaint)
+        canvas.drawCircle(left + width * 0.28f, bottom - sideRadius, sideRadius, fillPaint)
+        canvas.drawCircle(right - width * 0.28f, bottom - sideRadius, sideRadius, fillPaint)
+
         fillPaint.color = BUSH
-        canvas.drawRect(left + width * 0.18f, top + height * 0.42f, right - width * 0.18f, bottom - height * 0.12f, fillPaint)
-        canvas.drawRect(left + width * 0.34f, top + height * 0.12f, right - width * 0.34f, top + height * 0.48f, fillPaint)
-        canvas.drawRect(left, top + height * 0.55f, left + width * 0.30f, bottom - height * 0.12f, fillPaint)
-        canvas.drawRect(right - width * 0.30f, top + height * 0.50f, right, bottom - height * 0.12f, fillPaint)
+        canvas.drawCircle(centerX - width * 0.06f, bottom - mainRadius * 1.05f, mainRadius * 0.78f, fillPaint)
+        canvas.drawCircle(left + width * 0.3f, bottom - sideRadius * 1.15f, sideRadius * 0.7f, fillPaint)
+        canvas.drawCircle(right - width * 0.3f, bottom - sideRadius * 1.15f, sideRadius * 0.7f, fillPaint)
+
         fillPaint.color = BUSH_LIGHT
-        canvas.drawRect(left + width * 0.36f, top + height * 0.18f, left + width * 0.50f, top + height * 0.30f, fillPaint)
-        canvas.drawRect(right - width * 0.48f, top + height * 0.34f, right - width * 0.34f, top + height * 0.44f, fillPaint)
-        canvas.drawRect(left + width * 0.08f, top + height * 0.58f, left + width * 0.18f, top + height * 0.68f, fillPaint)
+        canvas.drawCircle(centerX - width * 0.14f, bottom - mainRadius * 1.35f, mainRadius * 0.32f, fillPaint)
+        canvas.drawCircle(left + width * 0.26f, bottom - sideRadius * 1.4f, sideRadius * 0.28f, fillPaint)
+        canvas.drawCircle(right - width * 0.34f, bottom - sideRadius * 1.15f, sideRadius * 0.22f, fillPaint)
 
         if (obstacle.large) {
-            val flowerSize = (width * 0.07f).coerceAtLeast(4f)
+            val flowerRadius = (width * 0.06f).coerceIn(3f, 5f)
             fillPaint.color = PINK
-            canvas.drawRect(left + width * 0.28f, top + height * 0.28f, left + width * 0.28f + flowerSize, top + height * 0.28f + flowerSize, fillPaint)
-            canvas.drawRect(right - width * 0.34f, top + height * 0.42f, right - width * 0.34f + flowerSize, top + height * 0.42f + flowerSize, fillPaint)
+            canvas.drawCircle(centerX - width * 0.2f, top + height * 0.35f, flowerRadius, fillPaint)
+            canvas.drawCircle(centerX + width * 0.22f, top + height * 0.5f, flowerRadius, fillPaint)
             fillPaint.color = SUN
-            canvas.drawRect(left + width * 0.28f + flowerSize * 0.33f, top + height * 0.28f + flowerSize * 0.33f, left + width * 0.28f + flowerSize * 0.66f, top + height * 0.28f + flowerSize * 0.66f, fillPaint)
+            canvas.drawCircle(centerX - width * 0.2f, top + height * 0.35f, flowerRadius * 0.45f, fillPaint)
+            canvas.drawCircle(centerX + width * 0.22f, top + height * 0.5f, flowerRadius * 0.45f, fillPaint)
         }
     }
 
@@ -550,50 +628,71 @@ class GameView @JvmOverloads constructor(
         val right = left + obstacle.width
         val bottom = engine.groundY - obstacle.bottomOffset
         val top = bottom - obstacle.height
-        val flap = -(((sin(animationSeconds * 12f + obstacle.x * 0.05f) + 1f) * 1.5f).toInt() * 3f)
+        val flapPhase = sin(animationSeconds * 14f + obstacle.x * 0.05f)
+        val bodyBob = flapPhase * 1.5f
+        val wingTip = flapPhase * 5f
+        val wingMid = flapPhase * 2.5f
+        val headBob = -flapPhase * 0.8f
 
         fillPaint.color = PIGEON_DARK
-        canvas.drawRect(right - 8f, top + 12f, right + 8f, top + 18f, fillPaint)
-        canvas.drawRect(right - 2f, top + 6f, right + 10f, top + 14f, fillPaint)
-        canvas.drawRect(right - 6f, top + 18f, right + 6f, top + 24f, fillPaint)
-        canvas.drawRect(right - 14f, bottom - 5f, right - 10f, bottom + 1f, fillPaint)
-        canvas.drawRect(right - 5f, bottom - 5f, right - 1f, bottom + 1f, fillPaint)
+        canvas.drawRect(right - 10f, top + 14f + bodyBob, right + 6f, top + 18f + bodyBob, fillPaint)
+        canvas.drawRect(right - 8f, top + 18f + bodyBob - wingMid * 0.3f, right + 10f, top + 22f + bodyBob, fillPaint)
+        canvas.drawRect(right - 6f, top + 22f + bodyBob, right + 6f, top + 26f + bodyBob, fillPaint)
+        canvas.drawRect(right - 14f, bottom - 6f + bodyBob, right - 10f, bottom + bodyBob, fillPaint)
+        canvas.drawRect(right - 5f, bottom - 6f + bodyBob, right - 1f, bottom + bodyBob, fillPaint)
 
         fillPaint.color = PIGEON
-        canvas.drawRect(left + 10f, top + 10f, right - 4f, bottom - 5f, fillPaint)
-        canvas.drawRect(left + 16f, top + 6f, right - 10f, top + 14f, fillPaint)
-        canvas.drawRect(left + 6f, top + 6f, left + 20f, top + 20f, fillPaint)
-        canvas.drawRect(left + 10f, top + 2f, left + 20f, top + 8f, fillPaint)
+        canvas.drawRect(left + 10f, top + 10f + bodyBob, right - 4f, bottom - 5f + bodyBob, fillPaint)
+        canvas.drawRect(left + 16f, top + 6f + bodyBob, right - 10f, top + 14f + bodyBob, fillPaint)
+        fillPaint.color = PIGEON_WING
+        canvas.drawRect(left + 12f, top + 18f + bodyBob, right - 8f, bottom - 8f + bodyBob, fillPaint)
+
+        fillPaint.color = PIGEON
+        canvas.drawRect(left + 6f, top + 6f + headBob, left + 20f, top + 20f + headBob, fillPaint)
+        canvas.drawRect(left + 10f, top + 2f + headBob, left + 20f, top + 8f + headBob, fillPaint)
+        fillPaint.color = BEAK
+        canvas.drawRect(left - 4f, top + 11f + headBob, left + 8f, top + 16f + headBob, fillPaint)
+        canvas.drawRect(left - 7f, top + 13f + headBob, left + 2f, top + 16f + headBob, fillPaint)
+        fillPaint.color = EYE_DARK
+        canvas.drawRect(left + 10f, top + 9f + headBob, left + 13f, top + 12f + headBob, fillPaint)
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(left + 10f, top + 9f + headBob, left + 11f, top + 10f + headBob, fillPaint)
 
         fillPaint.color = PIGEON_WING
         val wing = Path().apply {
-            moveTo(left + 20f, top + 14f)
-            lineTo(left + 28f, top + 4f + flap)
-            lineTo(left + 36f, top + 4f + flap)
-            lineTo(left + 36f, top + 10f + flap)
-            lineTo(left + 42f, top + 10f + flap)
-            lineTo(left + 38f, top + 26f)
-            lineTo(left + 28f, top + 26f)
+            moveTo(left + 18f, top + 14f + bodyBob)
+            lineTo(left + 26f, top + 6f + wingMid)
+            lineTo(left + 38f, top + 2f + wingTip)
+            lineTo(left + 44f, top + 8f + wingTip)
+            lineTo(left + 40f, top + 16f + wingMid)
+            lineTo(left + 30f, top + 26f + bodyBob)
+            lineTo(left + 22f, top + 24f + bodyBob)
             close()
         }
         canvas.drawPath(wing, fillPaint)
         fillPaint.color = PIGEON_DARK
-        canvas.drawRect(left + 27f, top + 14f + flap * 0.35f, left + 33f, top + 22f + flap * 0.35f, fillPaint)
-        canvas.drawRect(left + 33f, top + 18f + flap * 0.35f, left + 39f, top + 22f + flap * 0.35f, fillPaint)
-
-        fillPaint.color = BEAK
-        canvas.drawRect(left - 4f, top + 11f, left + 8f, top + 16f, fillPaint)
-        canvas.drawRect(left - 7f, top + 13f, left + 2f, top + 16f, fillPaint)
-        fillPaint.color = EYE_DARK
-        canvas.drawRect(left + 10f, top + 9f, left + 13f, top + 12f, fillPaint)
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(left + 10f, top + 9f, left + 11f, top + 10f, fillPaint)
+        val wingTipPath = Path().apply {
+            moveTo(left + 32f, top + 4f + wingTip)
+            lineTo(left + 38f, top + 2f + wingTip)
+            lineTo(left + 44f, top + 8f + wingTip)
+            lineTo(left + 40f, top + 16f + wingMid)
+            lineTo(left + 34f, top + 12f + wingMid)
+            close()
+        }
+        canvas.drawPath(wingTipPath, fillPaint)
     }
 
     private fun drawCat(canvas: Canvas) {
         val ducking = engine.ducking && engine.isOnGround
         val running = engine.state == GameEngine.State.RUNNING && engine.isOnGround
         val bob = if (running) -abs(sin(animationSeconds * 8f)) * 2f else 0f
+        val shadowScale = (1f - engine.jumpOffset / 160f).coerceIn(0.35f, 1f)
+        fillPaint.color = Color.argb((70 * shadowScale).toInt(), 60, 90, 50)
+        canvas.save()
+        canvas.translate(CAT_X + 29f, engine.groundY + 3f)
+        canvas.scale(shadowScale, 1f)
+        canvas.drawCircle(0f, 0f, 26f, fillPaint)
+        canvas.restore()
         canvas.save()
         canvas.translate(CAT_X, engine.groundY - engine.jumpOffset + bob)
         if (ducking) canvas.scale(1f, 0.48f) else canvas.scale(0.9f, 1f)
@@ -616,6 +715,7 @@ class GameView @JvmOverloads constructor(
             2 -> 0f
             else -> 2f
         }
+        val blinking = (animationSeconds + 1.3f) % 4.2f < 0.12f
 
         fillPaint.color = ORANGE_DARK
         canvas.drawRect(2f, -22f + tailShift, 14f, -14f + tailShift, fillPaint)
@@ -711,18 +811,24 @@ class GameView @JvmOverloads constructor(
         canvas.drawRect(32f, -29f, 38f, -25f, fillPaint)
         canvas.drawRect(54f, -29f, 60f, -25f, fillPaint)
 
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(37f, -36f, 45f, -28f, fillPaint)
-        canvas.drawRect(49f, -36f, 57f, -28f, fillPaint)
-        fillPaint.color = EYE_GREEN
-        canvas.drawRect(40f, -34f, 44f, -30f, fillPaint)
-        canvas.drawRect(52f, -34f, 56f, -30f, fillPaint)
-        fillPaint.color = EYE_DARK
-        canvas.drawRect(42f, -34f, 44f, -30f, fillPaint)
-        canvas.drawRect(54f, -34f, 56f, -30f, fillPaint)
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(40f, -34f, 41.5f, -32.5f, fillPaint)
-        canvas.drawRect(52f, -34f, 53.5f, -32.5f, fillPaint)
+        if (blinking) {
+            fillPaint.color = EYE_DARK
+            canvas.drawRect(37f, -33f, 45f, -31f, fillPaint)
+            canvas.drawRect(49f, -33f, 57f, -31f, fillPaint)
+        } else {
+            fillPaint.color = Color.WHITE
+            canvas.drawRect(37f, -36f, 45f, -28f, fillPaint)
+            canvas.drawRect(49f, -36f, 57f, -28f, fillPaint)
+            fillPaint.color = EYE_GREEN
+            canvas.drawRect(40f, -34f, 44f, -30f, fillPaint)
+            canvas.drawRect(52f, -34f, 56f, -30f, fillPaint)
+            fillPaint.color = EYE_DARK
+            canvas.drawRect(42f, -34f, 44f, -30f, fillPaint)
+            canvas.drawRect(54f, -34f, 56f, -30f, fillPaint)
+            fillPaint.color = Color.WHITE
+            canvas.drawRect(40f, -34f, 41.5f, -32.5f, fillPaint)
+            canvas.drawRect(52f, -34f, 53.5f, -32.5f, fillPaint)
+        }
 
         fillPaint.color = CREAM
         canvas.drawRect(55f, -27f, 64f, -20f, fillPaint)
@@ -732,6 +838,8 @@ class GameView @JvmOverloads constructor(
         canvas.drawRect(58f, -23f, 61f, -21f, fillPaint)
         canvas.drawRect(54f, -21f, 58f, -19f, fillPaint)
         fillPaint.color = WHISKER
+        canvas.drawRect(56f, -25f, 57.5f, -23.5f, fillPaint)
+        canvas.drawRect(61.5f, -25f, 63f, -23.5f, fillPaint)
         canvas.drawRect(61f, -29f, 73f, -27f, fillPaint)
         canvas.drawRect(61f, -24f, 73f, -22f, fillPaint)
         canvas.drawRect(27f, -29f, 33f, -27f, fillPaint)
