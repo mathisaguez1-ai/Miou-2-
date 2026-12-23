@@ -26,6 +26,7 @@ class GameEngine(
         val width: Float,
         val height: Float,
         val bottomOffset: Float,
+        val large: Boolean = false,
     )
 
     data class Rect(
@@ -180,14 +181,16 @@ class GameEngine(
 
         when (type) {
             ObstacleType.BUSH -> {
-                val obstacleWidth = 28f + random() * 20f
-                val obstacleHeight = 30f + random() * 22f
+                val largeBush = random() < 0.15f + difficulty * 0.25f
+                val obstacleWidth = if (largeBush) 48f + random() * 20f else 28f + random() * 16f
+                val obstacleHeight = if (largeBush) 52f + random() * 24f else 30f + random() * 18f
                 obstacleList += Obstacle(
                     type = type,
                     x = width + 12f,
                     width = obstacleWidth,
                     height = obstacleHeight,
                     bottomOffset = 0f,
+                    large = largeBush,
                 )
             }
             ObstacleType.PIGEON_LOW, ObstacleType.PIGEON_HIGH -> {
@@ -218,10 +221,10 @@ class GameEngine(
         const val DEFAULT_WIDTH = 360f
         const val DEFAULT_HEIGHT = 640f
         const val GROUND_MARGIN = 72f
-        const val BASE_SPEED = 230f
-        const val MAX_SPEED_BONUS = 270f
-        const val SPEED_GAIN_PER_METER = 1.5f
-        const val METERS_PER_SPEED_UNIT = 28f
+        const val BASE_SPEED = 180f
+        const val MAX_SPEED_BONUS = 220f
+        const val SPEED_GAIN_PER_METER = 1.4f
+        const val METERS_PER_SPEED_UNIT = 24f
         const val FIRST_SPAWN_DISTANCE = 16f
         const val PIGEON_MIN_DISTANCE = 25f
         const val DIFFICULTY_DISTANCE = 250f

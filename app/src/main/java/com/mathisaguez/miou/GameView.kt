@@ -242,17 +242,33 @@ class GameView @JvmOverloads constructor(
 
     private fun drawBush(canvas: Canvas, obstacle: GameEngine.Obstacle) {
         val left = obstacle.x
-        val right = obstacle.x + obstacle.width
+        val right = left + obstacle.width
         val bottom = engine.groundY
         val top = bottom - obstacle.height
+        val width = obstacle.width
+        val height = obstacle.height
+
         fillPaint.color = BUSH_DARK
-        canvas.drawRoundRect(left, top + obstacle.height * 0.35f, right, bottom, 8f, 8f, fillPaint)
+        canvas.drawRect(left + width * 0.12f, top + height * 0.42f, right - width * 0.12f, bottom, fillPaint)
+        canvas.drawRect(left + width * 0.25f, top + height * 0.22f, right - width * 0.25f, bottom - height * 0.08f, fillPaint)
         fillPaint.color = BUSH
-        canvas.drawCircle(left + obstacle.width * 0.27f, top + obstacle.height * 0.43f, obstacle.width * 0.34f, fillPaint)
-        canvas.drawCircle(left + obstacle.width * 0.62f, top + obstacle.height * 0.30f, obstacle.width * 0.38f, fillPaint)
-        canvas.drawCircle(left + obstacle.width * 0.82f, top + obstacle.height * 0.52f, obstacle.width * 0.28f, fillPaint)
+        canvas.drawRect(left + width * 0.18f, top + height * 0.42f, right - width * 0.18f, bottom - height * 0.12f, fillPaint)
+        canvas.drawRect(left + width * 0.34f, top + height * 0.12f, right - width * 0.34f, top + height * 0.48f, fillPaint)
+        canvas.drawRect(left, top + height * 0.55f, left + width * 0.30f, bottom - height * 0.12f, fillPaint)
+        canvas.drawRect(right - width * 0.30f, top + height * 0.50f, right, bottom - height * 0.12f, fillPaint)
         fillPaint.color = BUSH_LIGHT
-        canvas.drawCircle(left + obstacle.width * 0.42f, top + obstacle.height * 0.25f, obstacle.width * 0.13f, fillPaint)
+        canvas.drawRect(left + width * 0.36f, top + height * 0.18f, left + width * 0.50f, top + height * 0.30f, fillPaint)
+        canvas.drawRect(right - width * 0.48f, top + height * 0.34f, right - width * 0.34f, top + height * 0.44f, fillPaint)
+        canvas.drawRect(left + width * 0.08f, top + height * 0.58f, left + width * 0.18f, top + height * 0.68f, fillPaint)
+
+        if (obstacle.large) {
+            val flowerSize = (width * 0.07f).coerceAtLeast(4f)
+            fillPaint.color = PINK
+            canvas.drawRect(left + width * 0.28f, top + height * 0.28f, left + width * 0.28f + flowerSize, top + height * 0.28f + flowerSize, fillPaint)
+            canvas.drawRect(right - width * 0.34f, top + height * 0.42f, right - width * 0.34f + flowerSize, top + height * 0.42f + flowerSize, fillPaint)
+            fillPaint.color = SUN
+            canvas.drawRect(left + width * 0.28f + flowerSize * 0.33f, top + height * 0.28f + flowerSize * 0.33f, left + width * 0.28f + flowerSize * 0.66f, top + height * 0.28f + flowerSize * 0.66f, fillPaint)
+        }
     }
 
     private fun drawPigeon(canvas: Canvas, obstacle: GameEngine.Obstacle) {
@@ -260,127 +276,176 @@ class GameView @JvmOverloads constructor(
         val right = left + obstacle.width
         val bottom = engine.groundY - obstacle.bottomOffset
         val top = bottom - obstacle.height
-        val flap = sin(animationSeconds * 14f + obstacle.x * 0.05f) * 7f
+        val flap = -(((sin(animationSeconds * 12f + obstacle.x * 0.05f) + 1f) * 1.5f).toInt() * 3f)
 
         fillPaint.color = PIGEON_DARK
-        val tail = Path().apply {
-            moveTo(right - 7f, top + 15f)
-            lineTo(right + 10f, top + 7f)
-            lineTo(right + 7f, top + 25f)
-            close()
-        }
-        canvas.drawPath(tail, fillPaint)
+        canvas.drawRect(right - 8f, top + 12f, right + 8f, top + 18f, fillPaint)
+        canvas.drawRect(right - 2f, top + 6f, right + 10f, top + 14f, fillPaint)
+        canvas.drawRect(right - 6f, top + 18f, right + 6f, top + 24f, fillPaint)
+        canvas.drawRect(right - 14f, bottom - 5f, right - 10f, bottom + 1f, fillPaint)
+        canvas.drawRect(right - 5f, bottom - 5f, right - 1f, bottom + 1f, fillPaint)
 
         fillPaint.color = PIGEON
-        canvas.drawOval(left + 7f, top + 9f, right - 3f, bottom - 3f, fillPaint)
-        canvas.drawCircle(left + 13f, top + 12f, 9f, fillPaint)
+        canvas.drawRect(left + 10f, top + 10f, right - 4f, bottom - 5f, fillPaint)
+        canvas.drawRect(left + 16f, top + 6f, right - 10f, top + 14f, fillPaint)
+        canvas.drawRect(left + 6f, top + 6f, left + 20f, top + 20f, fillPaint)
+        canvas.drawRect(left + 10f, top + 2f, left + 20f, top + 8f, fillPaint)
 
         fillPaint.color = PIGEON_WING
         val wing = Path().apply {
-            moveTo(left + 21f, top + 17f)
-            quadTo(left + 31f, top + 2f + flap, left + 40f, top + 8f + flap)
-            lineTo(left + 34f, top + 28f)
-            quadTo(left + 27f, top + 25f, left + 21f, top + 17f)
+            moveTo(left + 20f, top + 14f)
+            lineTo(left + 28f, top + 4f + flap)
+            lineTo(left + 36f, top + 4f + flap)
+            lineTo(left + 36f, top + 10f + flap)
+            lineTo(left + 42f, top + 10f + flap)
+            lineTo(left + 38f, top + 26f)
+            lineTo(left + 28f, top + 26f)
             close()
         }
         canvas.drawPath(wing, fillPaint)
+        fillPaint.color = PIGEON_DARK
+        canvas.drawRect(left + 27f, top + 14f + flap * 0.35f, left + 33f, top + 22f + flap * 0.35f, fillPaint)
+        canvas.drawRect(left + 33f, top + 18f + flap * 0.35f, left + 39f, top + 22f + flap * 0.35f, fillPaint)
 
         fillPaint.color = BEAK
-        val beak = Path().apply {
-            moveTo(left + 6f, top + 10f)
-            lineTo(left - 5f, top + 14f)
-            lineTo(left + 7f, top + 17f)
-            close()
-        }
-        canvas.drawPath(beak, fillPaint)
+        canvas.drawRect(left - 4f, top + 11f, left + 8f, top + 16f, fillPaint)
+        canvas.drawRect(left - 7f, top + 13f, left + 2f, top + 16f, fillPaint)
         fillPaint.color = EYE_DARK
-        canvas.drawCircle(left + 10f, top + 9f, 1.8f, fillPaint)
+        canvas.drawRect(left + 10f, top + 9f, left + 13f, top + 12f, fillPaint)
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(left + 10f, top + 9f, left + 11f, top + 10f, fillPaint)
     }
 
     private fun drawCat(canvas: Canvas) {
         val ducking = engine.ducking && engine.isOnGround
         canvas.save()
         canvas.translate(CAT_X, engine.groundY - engine.jumpOffset)
-        if (ducking) canvas.scale(1.12f, 0.48f)
+        if (ducking) canvas.scale(1f, 0.48f) else canvas.scale(0.9f, 1f)
         drawCatShape(canvas)
         canvas.restore()
     }
 
     private fun drawCatShape(canvas: Canvas) {
-        val legSwing = if (engine.isOnGround && engine.state == GameEngine.State.RUNNING) {
-            sin(animationSeconds * 18f) * 4f
-        } else {
-            0f
+        val running = engine.state == GameEngine.State.RUNNING && engine.isOnGround
+        val frame = if (running) (animationSeconds * 8f).toInt() % 4 else 0
+        val legShift = when (frame) {
+            0 -> 0f
+            1 -> 3f
+            2 -> 0f
+            else -> -3f
+        }
+        val tailShift = when (frame) {
+            0 -> 0f
+            1 -> -2f
+            2 -> 0f
+            else -> 2f
         }
 
-        strokePaint.color = ORANGE_DARK
-        strokePaint.strokeWidth = 7f
-        val tail = Path().apply {
-            moveTo(10f, -16f)
-            quadTo(-10f, -18f, -10f, -35f)
-            quadTo(-10f, -47f, 4f, -43f)
-        }
-        canvas.drawPath(tail, strokePaint)
-
-        strokePaint.color = ORANGE_DARK
-        strokePaint.strokeWidth = 6f
-        canvas.drawLine(17f, -13f, 14f + legSwing, -2f, strokePaint)
-        canvas.drawLine(42f, -13f, 46f - legSwing, -2f, strokePaint)
-
+        fillPaint.color = ORANGE_DARK
+        canvas.drawRect(4f, -20f + tailShift, 12f, -14f + tailShift, fillPaint)
+        canvas.drawRect(-2f, -32f + tailShift, 6f, -18f + tailShift, fillPaint)
+        canvas.drawRect(-2f, -42f + tailShift, 8f, -30f + tailShift, fillPaint)
         fillPaint.color = ORANGE
-        canvas.drawOval(7f, -33f, 53f, -6f, fillPaint)
+        canvas.drawRect(0f, -46f + tailShift, 10f, -38f + tailShift, fillPaint)
+        fillPaint.color = CREAM
+        canvas.drawRect(0f, -46f + tailShift, 10f, -43f + tailShift, fillPaint)
 
+        if (engine.isOnGround) {
+            fillPaint.color = ORANGE_DARK
+            canvas.drawRect(14f + legShift, -13f, 21f + legShift, -2f, fillPaint)
+            canvas.drawRect(35f - legShift, -13f, 42f - legShift, -2f, fillPaint)
+            canvas.drawRect(12f + legShift, -4f, 23f + legShift, 0f, fillPaint)
+            canvas.drawRect(33f - legShift, -4f, 44f - legShift, 0f, fillPaint)
+            fillPaint.color = ORANGE
+            canvas.drawRect(16f + legShift, -11f, 20f + legShift, -3f, fillPaint)
+            canvas.drawRect(37f - legShift, -11f, 41f - legShift, -3f, fillPaint)
+        } else {
+            fillPaint.color = ORANGE_DARK
+            canvas.drawRect(15f, -16f, 23f, -8f, fillPaint)
+            canvas.drawRect(36f, -16f, 44f, -8f, fillPaint)
+            canvas.drawRect(20f, -9f, 28f, -5f, fillPaint)
+            canvas.drawRect(40f, -9f, 48f, -5f, fillPaint)
+            fillPaint.color = ORANGE
+            canvas.drawRect(18f, -13f, 22f, -8f, fillPaint)
+            canvas.drawRect(39f, -13f, 43f, -8f, fillPaint)
+        }
+
+        fillPaint.color = ORANGE_DARK
+        canvas.drawRect(6f, -31f, 50f, -6f, fillPaint)
+        canvas.drawRect(10f, -35f, 46f, -27f, fillPaint)
+        fillPaint.color = ORANGE
+        canvas.drawRect(9f, -28f, 47f, -9f, fillPaint)
+        canvas.drawRect(13f, -32f, 43f, -26f, fillPaint)
+        fillPaint.color = CREAM
+        canvas.drawRect(20f, -16f, 43f, -9f, fillPaint)
+        fillPaint.color = ORANGE_DARK
+        canvas.drawRect(15f, -28f, 19f, -19f, fillPaint)
+        canvas.drawRect(24f, -30f, 28f, -20f, fillPaint)
+        canvas.drawRect(33f, -28f, 37f, -20f, fillPaint)
+
+        fillPaint.color = ORANGE_DARK
         val leftEar = Path().apply {
-            moveTo(27f, -39f)
-            lineTo(25f, -51f)
-            lineTo(41f, -44f)
+            moveTo(31f, -42f)
+            lineTo(31f, -52f)
+            lineTo(41f, -52f)
+            lineTo(41f, -46f)
+            lineTo(47f, -46f)
+            lineTo(47f, -42f)
             close()
         }
         val rightEar = Path().apply {
-            moveTo(42f, -44f)
-            lineTo(58f, -51f)
-            lineTo(56f, -37f)
+            moveTo(47f, -46f)
+            lineTo(53f, -46f)
+            lineTo(53f, -52f)
+            lineTo(63f, -52f)
+            lineTo(63f, -42f)
+            lineTo(55f, -42f)
+            lineTo(55f, -46f)
             close()
         }
         canvas.drawPath(leftEar, fillPaint)
         canvas.drawPath(rightEar, fillPaint)
-        fillPaint.color = PINK
-        canvas.drawCircle(30f, -44f, 3f, fillPaint)
-        canvas.drawCircle(53f, -44f, 3f, fillPaint)
-
         fillPaint.color = ORANGE
-        canvas.drawCircle(41f, -31f, 16f, fillPaint)
+        canvas.drawRect(34f, -49f, 38f, -44f, fillPaint)
+        canvas.drawRect(56f, -49f, 60f, -44f, fillPaint)
+        fillPaint.color = PINK
+        canvas.drawRect(35f, -48f, 37f, -45f, fillPaint)
+        canvas.drawRect(57f, -48f, 59f, -45f, fillPaint)
+
+        fillPaint.color = ORANGE_DARK
+        canvas.drawRect(32f, -46f, 60f, -22f, fillPaint)
+        canvas.drawRect(28f, -42f, 64f, -26f, fillPaint)
+        fillPaint.color = ORANGE
+        canvas.drawRect(35f, -43f, 57f, -25f, fillPaint)
+        canvas.drawRect(31f, -39f, 61f, -29f, fillPaint)
+        fillPaint.color = ORANGE_DARK
+        canvas.drawRect(38f, -43f, 42f, -35f, fillPaint)
+        canvas.drawRect(46f, -43f, 50f, -33f, fillPaint)
+        canvas.drawRect(54f, -43f, 58f, -35f, fillPaint)
         fillPaint.color = CREAM
-        canvas.drawOval(18f, -20f, 45f, -7f, fillPaint)
+        canvas.drawRect(32f, -29f, 38f, -25f, fillPaint)
+        canvas.drawRect(54f, -29f, 60f, -25f, fillPaint)
 
-        strokePaint.color = ORANGE_DARK
-        strokePaint.strokeWidth = 3f
-        canvas.drawLine(17f, -28f, 21f, -20f, strokePaint)
-        canvas.drawLine(26f, -30f, 29f, -21f, strokePaint)
-        canvas.drawLine(35f, -45f, 37f, -39f, strokePaint)
-        canvas.drawLine(44f, -46f, 44f, -39f, strokePaint)
-
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(37f, -36f, 45f, -28f, fillPaint)
+        canvas.drawRect(49f, -36f, 57f, -28f, fillPaint)
         fillPaint.color = EYE_GREEN
-        canvas.drawCircle(35f, -34f, 3.2f, fillPaint)
-        canvas.drawCircle(48f, -34f, 3.2f, fillPaint)
+        canvas.drawRect(40f, -34f, 44f, -30f, fillPaint)
+        canvas.drawRect(52f, -34f, 56f, -30f, fillPaint)
         fillPaint.color = EYE_DARK
-        canvas.drawCircle(35f, -34f, 1.4f, fillPaint)
-        canvas.drawCircle(48f, -34f, 1.4f, fillPaint)
+        canvas.drawRect(42f, -34f, 44f, -30f, fillPaint)
+        canvas.drawRect(54f, -34f, 56f, -30f, fillPaint)
 
         fillPaint.color = PINK
-        val nose = Path().apply {
-            moveTo(39f, -27f)
-            lineTo(43f, -27f)
-            lineTo(41f, -24f)
-            close()
-        }
-        canvas.drawPath(nose, fillPaint)
-        strokePaint.color = WHISKER
-        strokePaint.strokeWidth = 1.2f
-        canvas.drawLine(38f, -25f, 25f, -28f, strokePaint)
-        canvas.drawLine(38f, -23f, 25f, -21f, strokePaint)
-        canvas.drawLine(44f, -25f, 57f, -28f, strokePaint)
-        canvas.drawLine(44f, -23f, 57f, -21f, strokePaint)
+        canvas.drawRect(59f, -28f, 63f, -24f, fillPaint)
+        fillPaint.color = EYE_DARK
+        canvas.drawRect(58f, -23f, 61f, -21f, fillPaint)
+        canvas.drawRect(54f, -21f, 58f, -19f, fillPaint)
+        fillPaint.color = WHISKER
+        canvas.drawRect(61f, -29f, 73f, -27f, fillPaint)
+        canvas.drawRect(61f, -24f, 73f, -22f, fillPaint)
+        canvas.drawRect(27f, -29f, 33f, -27f, fillPaint)
+        canvas.drawRect(27f, -24f, 33f, -22f, fillPaint)
     }
 
     private fun drawCounters(canvas: Canvas) {
