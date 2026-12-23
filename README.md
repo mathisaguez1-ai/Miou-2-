@@ -10,6 +10,8 @@ Jeu Android native en paysage inspiré du jeu du dinosaure de Chrome. Incarnez u
 - Distance parcourue et record affichés en haut de l’écran.
 - Record conservé localement avec `SharedPreferences`.
 - Difficulté progressive : vitesse, fréquence des obstacles et pigeons.
+- Parfois des buissons ou clôtures groupés de deux ou trois éléments pour corser le jeu.
+- Son d'échec quand le record n'est pas battu et animation de feu d'artifice de deux secondes pour un nouveau record.
 - Saut au toucher et baissement en glissant vers le bas.
 - Icône de tête de chat minimaliste en pixel art, y compris pour les icônes adaptatives Android 8+.
 - Buissons parfois plus grands à mesure que la difficulté augmente.
