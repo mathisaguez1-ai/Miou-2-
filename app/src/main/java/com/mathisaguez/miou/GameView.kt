@@ -35,7 +35,6 @@ class GameView @JvmOverloads constructor(
         textAlign = Paint.Align.LEFT
     }
 
-    private var logicalHeight = DEFAULT_LOGICAL_HEIGHT
     private var lastFrameNanos = 0L
     private var animationSeconds = 0f
     private var paused = false
@@ -54,10 +53,10 @@ class GameView @JvmOverloads constructor(
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
-        val scale = width.toFloat() / LOGICAL_WIDTH
+        val scale = height.toFloat() / LOGICAL_HEIGHT
         if (scale <= 0f) return
-        logicalHeight = (height.toFloat() / scale).coerceAtLeast(MIN_LOGICAL_HEIGHT)
-        engine.configure(LOGICAL_WIDTH, logicalHeight)
+        val logicalWidth = (width.toFloat() / scale).coerceAtLeast(MIN_LOGICAL_WIDTH)
+        engine.configure(logicalWidth, LOGICAL_HEIGHT)
     }
 
     override fun onAttachedToWindow() {
@@ -103,7 +102,7 @@ class GameView @JvmOverloads constructor(
         previousState = engine.state
 
         canvas.drawColor(SKY)
-        val scale = width.toFloat() / LOGICAL_WIDTH
+        val scale = height.toFloat() / LOGICAL_HEIGHT
         canvas.save()
         canvas.scale(scale, scale)
         drawGame(canvas)
@@ -191,43 +190,88 @@ class GameView @JvmOverloads constructor(
 
     private fun drawBackground(canvas: Canvas) {
         fillPaint.color = SUN
-        canvas.drawCircle(306f, 112f, 34f, fillPaint)
-        val cloudShift = (engine.distanceMeters * 0.8f) % (LOGICAL_WIDTH + 120f)
-        drawCloud(canvas, 42f - cloudShift, 116f, 1f)
-        drawCloud(canvas, 202f - cloudShift, 154f, 0.72f)
-        drawCloud(canvas, 410f - cloudShift, 102f, 0.9f)
-        drawCloud(canvas, 570f - cloudShift, 154f, 0.72f)
+        canvas.drawCircle(engine.width - 54f, 104f, 30f, fillPaint)
+        val cloudShift = (engine.distanceMeters * 0.8f) % (engine.width + 120f)
+        drawCloud(canvas, 42f - cloudShift, 104f, 1f)
+        drawCloud(canvas, 202f - cloudShift, 142f, 0.72f)
+        drawCloud(canvas, 410f - cloudShift, 94f, 0.9f)
+        drawCloud(canvas, 570f - cloudShift, 142f, 0.72f)
+        drawGardenBackground(canvas)
     }
 
     private fun drawCloud(canvas: Canvas, x: Float, y: Float, scale: Float) {
         fillPaint.color = CLOUD
-        canvas.drawCircle(x, y, 18f * scale, fillPaint)
-        canvas.drawCircle(x + 22f * scale, y - 8f * scale, 24f * scale, fillPaint)
-        canvas.drawCircle(x + 48f * scale, y, 17f * scale, fillPaint)
-        canvas.drawRoundRect(
-            x - 14f * scale,
-            y,
-            x + 62f * scale,
-            y + 18f * scale,
-            9f * scale,
-            9f * scale,
-            fillPaint,
-        )
+        canvas.drawRect(x, y, x + 54f * scale, y + 18f * scale, fillPaint)
+        canvas.drawRect(x + 12f * scale, y - 12f * scale, x + 34f * scale, y + 6f * scale, fillPaint)
+        canvas.drawRect(x + 28f * scale, y - 20f * scale, x + 46f * scale, y + 4f * scale, fillPaint)
+        canvas.drawRect(x - 10f * scale, y + 6f * scale, x + 64f * scale, y + 18f * scale, fillPaint)
+    }
+
+    private fun drawGardenBackground(canvas: Canvas) {
+        val shift = (engine.distanceMeters * 0.35f) % 180f
+        var x = -shift - 180f
+        while (x < engine.width + 180f) {
+            fillPaint.color = HEDGE_DARK
+            canvas.drawRect(x + 10f, engine.groundY - 34f, x + 150f, engine.groundY, fillPaint)
+            fillPaint.color = HEDGE
+            canvas.drawRect(x + 20f, engine.groundY - 44f, x + 70f, engine.groundY - 20f, fillPaint)
+            canvas.drawRect(x + 80f, engine.groundY - 38f, x + 140f, engine.groundY - 20f, fillPaint)
+
+            fillPaint.color = TREE_TRUNK
+            canvas.drawRect(x + 92f, engine.groundY - 82f, x + 102f, engine.groundY - 28f, fillPaint)
+            fillPaint.color = HEDGE_DARK
+            canvas.drawRect(x + 68f, engine.groundY - 124f, x + 126f, engine.groundY - 78f, fillPaint)
+            canvas.drawRect(x + 80f, engine.groundY - 140f, x + 114f, engine.groundY - 112f, fillPaint)
+            fillPaint.color = HEDGE
+            canvas.drawRect(x + 76f, engine.groundY - 116f, x + 118f, engine.groundY - 84f, fillPaint)
+            canvas.drawRect(x + 88f, engine.groundY - 132f, x + 106f, engine.groundY - 112f, fillPaint)
+            fillPaint.color = BUSH_LIGHT
+            canvas.drawRect(x + 84f, engine.groundY - 122f, x + 96f, engine.groundY - 112f, fillPaint)
+            x += 180f
+        }
+
+        fillPaint.color = HEDGE_DARK
+        canvas.drawRect(0f, engine.groundY - 18f, engine.width, engine.groundY, fillPaint)
+        fillPaint.color = HEDGE
+        var hedgeX = -((engine.distanceMeters * 0.5f) % 60f)
+        while (hedgeX < engine.width) {
+            canvas.drawRect(hedgeX, engine.groundY - 28f, hedgeX + 34f, engine.groundY - 12f, fillPaint)
+            hedgeX += 60f
+        }
     }
 
     private fun drawGround(canvas: Canvas) {
-        fillPaint.color = SAND
-        canvas.drawRect(0f, engine.groundY, LOGICAL_WIDTH, logicalHeight, fillPaint)
+        fillPaint.color = GRASS
+        canvas.drawRect(0f, engine.groundY, engine.width, engine.height, fillPaint)
         strokePaint.color = GROUND_LINE
         strokePaint.strokeWidth = 3f
-        canvas.drawLine(0f, engine.groundY, LOGICAL_WIDTH, engine.groundY, strokePaint)
+        canvas.drawLine(0f, engine.groundY, engine.width, engine.groundY, strokePaint)
         strokePaint.color = GROUND_DASH
         strokePaint.strokeWidth = 3f
         val offset = (engine.distanceMeters * 3f) % 42f
         var x = -offset
-        while (x < LOGICAL_WIDTH) {
+        while (x < engine.width) {
             canvas.drawLine(x, engine.groundY + 22f, x + 15f, engine.groundY + 22f, strokePaint)
             x += 42f
+        }
+        drawGardenFlowers(canvas)
+    }
+
+    private fun drawGardenFlowers(canvas: Canvas) {
+        val shift = (engine.distanceMeters * 1.1f) % 90f
+        var x = -shift
+        var index = 0
+        while (x < engine.width) {
+            val flowerY = engine.groundY + 12f
+            strokePaint.color = STEM
+            strokePaint.strokeWidth = 2f
+            canvas.drawLine(x + 8f, engine.groundY + 30f, x + 8f, flowerY, strokePaint)
+            fillPaint.color = if (index % 2 == 0) PINK else Color.WHITE
+            canvas.drawRect(x + 3f, flowerY - 6f, x + 13f, flowerY + 2f, fillPaint)
+            fillPaint.color = SUN
+            canvas.drawRect(x + 7f, flowerY - 3f, x + 9f, flowerY - 1f, fillPaint)
+            x += 90f
+            index++
         }
     }
 
@@ -235,8 +279,41 @@ class GameView @JvmOverloads constructor(
         engine.obstacles.forEach { obstacle ->
             when (obstacle.type) {
                 GameEngine.ObstacleType.BUSH -> drawBush(canvas, obstacle)
+                GameEngine.ObstacleType.FENCE -> drawFence(canvas, obstacle)
                 GameEngine.ObstacleType.PIGEON_LOW, GameEngine.ObstacleType.PIGEON_HIGH -> drawPigeon(canvas, obstacle)
             }
+        }
+    }
+
+    private fun drawFence(canvas: Canvas, obstacle: GameEngine.Obstacle) {
+        val left = obstacle.x
+        val right = left + obstacle.width
+        val bottom = engine.groundY
+        val top = bottom - obstacle.height
+        val postWidth = 9f
+        val posts = floatArrayOf(
+            left + 3f,
+            left + obstacle.width / 2f - postWidth / 2f,
+            right - 3f - postWidth,
+        )
+
+        fillPaint.color = FENCE_DARK
+        canvas.drawRect(left + 3f, top + 8f, right - 3f, top + 15f, fillPaint)
+        canvas.drawRect(left + 3f, top + obstacle.height * 0.55f, right - 3f, top + obstacle.height * 0.55f + 8f, fillPaint)
+        for (post in posts) {
+            canvas.drawRect(post, top + 4f, post + postWidth, bottom, fillPaint)
+            canvas.drawRect(post - 2f, top, post + postWidth + 2f, top + 6f, fillPaint)
+        }
+
+        fillPaint.color = FENCE
+        canvas.drawRect(left + 5f, top + 10f, right - 5f, top + 13f, fillPaint)
+        canvas.drawRect(left + 5f, top + obstacle.height * 0.55f + 2f, right - 5f, top + obstacle.height * 0.55f + 5f, fillPaint)
+        for (post in posts) {
+            canvas.drawRect(post + 2f, top + 7f, post + postWidth - 2f, bottom - 2f, fillPaint)
+        }
+        fillPaint.color = FENCE_LIGHT
+        for (post in posts) {
+            canvas.drawRect(post + 2f, top + 9f, post + 4f, bottom - 5f, fillPaint)
         }
     }
 
@@ -449,13 +526,18 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun drawCounters(canvas: Canvas) {
+        val counterWidth = ((engine.width - 42f) / 2f).coerceAtMost(160f)
+        val leftX = 14f
+        val rightX = engine.width - 14f - counterWidth
+        val leftTextX = leftX + 13f
+        val rightTextX = rightX + 13f
         fillPaint.color = COUNTER_BACKGROUND
-        canvas.drawRoundRect(14f, 14f, 174f, 72f, 14f, 14f, fillPaint)
-        canvas.drawRoundRect(186f, 14f, 346f, 72f, 14f, 14f, fillPaint)
+        canvas.drawRoundRect(leftX, 14f, leftX + counterWidth, 72f, 14f, 14f, fillPaint)
+        canvas.drawRoundRect(rightX, 14f, rightX + counterWidth, 72f, 14f, 14f, fillPaint)
         drawText(
             canvas,
             context.getString(R.string.distance_label),
-            27f,
+            leftTextX,
             35f,
             11f,
             TEXT_MUTED,
@@ -464,7 +546,7 @@ class GameView @JvmOverloads constructor(
         drawText(
             canvas,
             context.getString(R.string.record_label),
-            199f,
+            rightTextX,
             35f,
             11f,
             TEXT_MUTED,
@@ -473,7 +555,7 @@ class GameView @JvmOverloads constructor(
         drawText(
             canvas,
             context.getString(R.string.distance_value, engine.currentMeters),
-            27f,
+            leftTextX,
             61f,
             23f,
             TEXT_DARK,
@@ -482,7 +564,7 @@ class GameView @JvmOverloads constructor(
         drawText(
             canvas,
             context.getString(R.string.distance_value, engine.displayedBestMeters),
-            199f,
+            rightTextX,
             61f,
             23f,
             TEXT_DARK,
@@ -507,11 +589,13 @@ class GameView @JvmOverloads constructor(
 
     private fun drawGameOverScreen(canvas: Canvas) {
         fillPaint.color = OVERLAY
-        canvas.drawRect(0f, 0f, LOGICAL_WIDTH, logicalHeight, fillPaint)
+        canvas.drawRect(0f, 0f, engine.width, engine.height, fillPaint)
         val panelTop = engine.height * 0.22f
-        val panelBottom = engine.height * 0.75f
+        val panelBottom = engine.height * 0.92f
+        val panelWidth = 296f
+        val panelLeft = (engine.width - panelWidth) / 2f
         fillPaint.color = COUNTER_BACKGROUND
-        canvas.drawRoundRect(32f, panelTop, 328f, panelBottom, 22f, 22f, fillPaint)
+        canvas.drawRoundRect(panelLeft, panelTop, panelLeft + panelWidth, panelBottom, 22f, 22f, fillPaint)
         drawTextCentered(
             canvas,
             context.getString(R.string.game_over_title),
@@ -542,8 +626,10 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun drawButton(canvas: Canvas, label: String, top: Float) {
+        val buttonWidth = 150f
+        val buttonLeft = (engine.width - buttonWidth) / 2f
         fillPaint.color = ORANGE
-        canvas.drawRoundRect(105f, top, 255f, top + 48f, 24f, 24f, fillPaint)
+        canvas.drawRoundRect(buttonLeft, top, buttonLeft + buttonWidth, top + 48f, 24f, 24f, fillPaint)
         drawTextCentered(canvas, label, top + 31f, 16f, Color.WHITE, bold = true)
     }
 
@@ -555,7 +641,7 @@ class GameView @JvmOverloads constructor(
         color: Int,
         bold: Boolean = false,
     ) {
-        drawText(canvas, text, LOGICAL_WIDTH / 2f, y, size, color, bold, Paint.Align.CENTER)
+        drawText(canvas, text, engine.width / 2f, y, size, color, bold, Paint.Align.CENTER)
     }
 
     private fun drawText(
@@ -578,19 +664,25 @@ class GameView @JvmOverloads constructor(
     private companion object {
         const val PREFERENCES_NAME = "miou_runner_preferences"
         const val KEY_BEST_METERS = "best_meters"
-        const val LOGICAL_WIDTH = 360f
-        const val DEFAULT_LOGICAL_HEIGHT = 640f
-        const val MIN_LOGICAL_HEIGHT = 240f
+        const val LOGICAL_HEIGHT = 360f
+        const val MIN_LOGICAL_WIDTH = 320f
         const val MAX_FRAME_DELTA = 0.032f
         const val RESTART_DELAY_NANOS = 700_000_000L
         const val CAT_X = 42f
 
-        val SKY = Color.rgb(255, 243, 214)
+        val SKY = Color.rgb(218, 241, 235)
         val SUN = Color.rgb(255, 214, 112)
         val CLOUD = Color.rgb(255, 252, 241)
-        val SAND = Color.rgb(233, 196, 106)
-        val GROUND_LINE = Color.rgb(138, 90, 68)
-        val GROUND_DASH = Color.rgb(190, 145, 75)
+        val GRASS = Color.rgb(168, 211, 132)
+        val GROUND_LINE = Color.rgb(76, 125, 82)
+        val GROUND_DASH = Color.rgb(126, 91, 60)
+        val HEDGE_DARK = Color.rgb(76, 125, 82)
+        val HEDGE = Color.rgb(105, 158, 95)
+        val TREE_TRUNK = Color.rgb(126, 91, 60)
+        val STEM = Color.rgb(76, 125, 82)
+        val FENCE = Color.rgb(197, 139, 90)
+        val FENCE_DARK = Color.rgb(107, 70, 52)
+        val FENCE_LIGHT = Color.rgb(222, 170, 112)
         val BUSH = Color.rgb(76, 175, 80)
         val BUSH_DARK = Color.rgb(46, 125, 50)
         val BUSH_LIGHT = Color.rgb(129, 199, 132)
