@@ -16,6 +16,7 @@ class GameEngine(
 
     enum class ObstacleType {
         BUSH,
+        FENCE,
         PIGEON_HIGH,
         PIGEON_LOW,
     }
@@ -171,9 +172,11 @@ class GameEngine(
 
     private fun spawnObstacle() {
         val difficulty = min(distanceMeters / DIFFICULTY_DISTANCE, 1f)
+        val typeRoll = if (distanceMeters < PIGEON_MIN_DISTANCE) 1f else random()
         val type = when {
             distanceMeters < PIGEON_MIN_DISTANCE -> ObstacleType.BUSH
-            random() < 0.25f + difficulty * 0.35f -> {
+            typeRoll < 0.12f + difficulty * 0.08f -> ObstacleType.FENCE
+            typeRoll < 0.37f + difficulty * 0.35f -> {
                 if (random() < 0.6f) ObstacleType.PIGEON_LOW else ObstacleType.PIGEON_HIGH
             }
             else -> ObstacleType.BUSH
@@ -191,6 +194,15 @@ class GameEngine(
                     height = obstacleHeight,
                     bottomOffset = 0f,
                     large = largeBush,
+                )
+            }
+            ObstacleType.FENCE -> {
+                obstacleList += Obstacle(
+                    type = type,
+                    x = width + 12f,
+                    width = 54f + random() * 18f,
+                    height = 42f + random() * 14f,
+                    bottomOffset = 0f,
                 )
             }
             ObstacleType.PIGEON_LOW, ObstacleType.PIGEON_HIGH -> {
@@ -218,8 +230,8 @@ class GameEngine(
     }
 
     private companion object {
-        const val DEFAULT_WIDTH = 360f
-        const val DEFAULT_HEIGHT = 640f
+        const val DEFAULT_WIDTH = 640f
+        const val DEFAULT_HEIGHT = 360f
         const val GROUND_MARGIN = 72f
         const val BASE_SPEED = 180f
         const val MAX_SPEED_BONUS = 220f
