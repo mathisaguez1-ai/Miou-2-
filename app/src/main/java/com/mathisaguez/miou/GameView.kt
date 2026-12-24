@@ -665,50 +665,50 @@ class GameView @JvmOverloads constructor(
 
     private fun drawCatShape(canvas: Canvas, running: Boolean, phase: Float) {
         val airborne = !engine.isOnGround
-        val frontOffset = if (running) {
-            (cos(phase) * 3f).toInt()
-        } else if (airborne) {
-            -2
-        } else {
-            0
-        }
-        val backOffset = if (running) -frontOffset else if (airborne) 2 else 0
-        val frontLift = if (running) {
-            (max(0f, sin(phase)) * 4f).toInt()
-        } else if (airborne) {
-            5
-        } else {
-            0
-        }
-        val backLift = if (running) {
-            (max(0f, sin(phase + PI.toFloat())) * 4f).toInt()
-        } else if (airborne) {
-            5
-        } else {
-            0
-        }
         val destination = RectF(-32f, -64f, 32f, 0f)
+        val backFarPhase = phase
+        val frontFarPhase = phase + PI.toFloat()
+        val backNearPhase = phase + PI.toFloat() / 2f
+        val frontNearPhase = phase + PI.toFloat() * 3f / 2f
+
+        drawCatLeg(canvas, -20f, backFarPhase, running, airborne, far = true)
+        drawCatLeg(canvas, 8f, frontFarPhase, running, airborne, far = true)
         drawCatSpritePart(
             canvas,
-            RectF(-40f, -70f, 40f, -18f),
+            RectF(-40f, -70f, 40f, -20f),
             destination,
             0,
             0,
         )
-        drawCatSpritePart(
-            canvas,
-            RectF(-40f, -18f, -2f, 4f),
-            destination,
-            backOffset,
-            -backLift,
-        )
-        drawCatSpritePart(
-            canvas,
-            RectF(-2f, -18f, 40f, 4f),
-            destination,
-            frontOffset,
-            -frontLift,
-        )
+        drawCatLeg(canvas, -8f, backNearPhase, running, airborne, far = false)
+        drawCatLeg(canvas, 20f, frontNearPhase, running, airborne, far = false)
+    }
+
+    private fun drawCatLeg(
+        canvas: Canvas,
+        x: Float,
+        phase: Float,
+        running: Boolean,
+        airborne: Boolean,
+        far: Boolean,
+    ) {
+        val offset = when {
+            running -> (cos(phase) * 3f).toInt()
+            airborne -> if (x < 0f) -2 else 2
+            else -> 0
+        }
+        val lift = when {
+            running -> (max(0f, sin(phase)) * 4f).toInt()
+            airborne -> 5
+            else -> 0
+        }
+        val legX = x + offset.toFloat()
+        val bottom = -lift.toFloat()
+        val legColor = if (far) CAT_ORANGE_DARK else CAT_ORANGE
+        pixelRect(canvas, legX - 2f, -20f, legX + 6f, bottom - 2f, legColor)
+        pixelRect(canvas, legX - 1f, -18f, legX + 5f, bottom - 4f, legColor)
+        pixelRect(canvas, legX - 3f, bottom - 4f, legX + 7f, bottom, legColor)
+        pixelRect(canvas, legX - 1f, bottom - 3f, legX + 5f, bottom - 1f, CAT_CREAM)
     }
 
     private fun drawCatSpritePart(
@@ -899,6 +899,9 @@ class GameView @JvmOverloads constructor(
         val BEAK = Color.rgb(239, 108, 64)
         val ORANGE = Color.rgb(232, 117, 42)
         val ORANGE_DARK = Color.rgb(180, 75, 35)
+        val CAT_ORANGE = Color.rgb(255, 130, 4)
+        val CAT_ORANGE_DARK = Color.rgb(250, 80, 15)
+        val CAT_CREAM = Color.rgb(251, 251, 248)
         val PINK = Color.rgb(244, 143, 177)
         val FIREWORK_COLORS = intArrayOf(
             Color.rgb(255, 214, 112),
