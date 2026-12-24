@@ -266,7 +266,7 @@ class GameEngine(
         const val DEFAULT_WIDTH = 640f
         const val DEFAULT_HEIGHT = 360f
         const val GROUND_MARGIN = 72f
-        const val BASE_SPEED = 220f
+        const val BASE_SPEED = 230f
         const val MAX_SPEED_BONUS = 220f
         const val SPEED_GAIN_PER_METER = 1.4f
         const val METERS_PER_SPEED_UNIT = 24f
