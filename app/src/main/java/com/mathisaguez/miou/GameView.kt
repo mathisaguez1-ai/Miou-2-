@@ -6,16 +6,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.media.AudioAttributes
-import android.media.SoundPool
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import java.util.Random
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sin
 
 class GameView @JvmOverloads constructor(
@@ -50,40 +45,10 @@ class GameView @JvmOverloads constructor(
     private var trackingTouch = false
     private var duckGesture = false
 
-    private var soundPool: SoundPool? = null
-    private var loserSoundId = 0
-    private var loserSoundLoaded = false
-    private var pendingLoserSound = false
-
-    private val fireworkRandom = Random()
-    private val fireworkRockets = mutableListOf<FireworkRocket>()
-    private val fireworkParticles = mutableListOf<FireworkParticle>()
-    private var fireworksActive = false
-    private var fireworksElapsed = 0f
-    private var nextRocketAt = 0f
-
     init {
         isFocusable = true
         isClickable = true
         setBackgroundColor(SKY)
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(2)
-            .setAudioAttributes(audioAttributes)
-            .build()
-        soundPool?.setOnLoadCompleteListener { _, _, status ->
-            if (status == 0) {
-                loserSoundLoaded = true
-                if (pendingLoserSound) {
-                    pendingLoserSound = false
-                    playLoserSound()
-                }
-            }
-        }
-        loserSoundId = soundPool?.load(context, R.raw.loser_sound, 1) ?: 0
     }
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
@@ -102,8 +67,6 @@ class GameView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         lastFrameNanos = 0L
-        soundPool?.release()
-        soundPool = null
         super.onDetachedFromWindow()
     }
 
@@ -134,13 +97,7 @@ class GameView @JvmOverloads constructor(
             if (engine.state == GameEngine.State.GAME_OVER && previousState != GameEngine.State.GAME_OVER) {
                 gameOverShownAt = now
                 preferences.edit().putInt(KEY_BEST_METERS, engine.bestMeters).apply()
-                if (engine.isNewRecord) {
-                    startFireworks()
-                } else {
-                    playLoserSound()
-                }
             }
-            if (fireworksActive) updateFireworks(deltaSeconds)
         }
         previousState = engine.state
 
@@ -151,7 +108,7 @@ class GameView @JvmOverloads constructor(
         drawGame(canvas)
         canvas.restore()
 
-        if (!paused && (engine.state == GameEngine.State.RUNNING || fireworksActive)) postInvalidateOnAnimation()
+        if (!paused && engine.state == GameEngine.State.RUNNING) postInvalidateOnAnimation()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -205,14 +162,12 @@ class GameView @JvmOverloads constructor(
             GameEngine.State.READY -> {
                 engine.start()
                 animationSeconds = 0f
-                resetFireworks()
             }
             GameEngine.State.RUNNING -> engine.jump()
             GameEngine.State.GAME_OVER -> {
                 if (System.nanoTime() - gameOverShownAt >= RESTART_DELAY_NANOS) {
                     engine.start()
                     animationSeconds = 0f
-                    resetFireworks()
                 }
             }
         }
@@ -231,133 +186,6 @@ class GameView @JvmOverloads constructor(
             GameEngine.State.RUNNING -> Unit
             GameEngine.State.GAME_OVER -> drawGameOverScreen(canvas)
         }
-        if (fireworksActive) drawFireworks(canvas)
-    }
-
-    private fun playLoserSound() {
-        if (loserSoundLoaded) {
-            soundPool?.play(loserSoundId, 1f, 1f, 1, 0, 1f)
-        } else {
-            pendingLoserSound = true
-        }
-    }
-
-    private fun resetFireworks() {
-        fireworksActive = false
-        fireworksElapsed = 0f
-        fireworkRockets.clear()
-        fireworkParticles.clear()
-    }
-
-    private fun startFireworks() {
-        resetFireworks()
-        fireworksActive = true
-        nextRocketAt = 0.05f
-    }
-
-    private fun updateFireworks(deltaSeconds: Float) {
-        fireworksElapsed += deltaSeconds
-        while (nextRocketAt <= fireworksElapsed && nextRocketAt <= FIREWORK_SPAWN_WINDOW) {
-            launchFireworkRocket()
-            nextRocketAt += 0.18f
-        }
-        val rocketIterator = fireworkRockets.iterator()
-        while (rocketIterator.hasNext()) {
-            val rocket = rocketIterator.next()
-            rocket.previousY = rocket.y
-            rocket.y += rocket.velocityY * deltaSeconds
-            rocket.velocityY += FIREWORK_GRAVITY * 0.25f * deltaSeconds
-            if (rocket.y <= rocket.targetY) {
-                explodeFirework(rocket)
-                rocketIterator.remove()
-            }
-        }
-        val particleIterator = fireworkParticles.iterator()
-        while (particleIterator.hasNext()) {
-            val particle = particleIterator.next()
-            particle.previousX = particle.x
-            particle.previousY = particle.y
-            particle.x += particle.velocityX * deltaSeconds
-            particle.y += particle.velocityY * deltaSeconds
-            particle.velocityY += FIREWORK_GRAVITY * deltaSeconds
-            particle.velocityX *= 0.985f
-            particle.life -= deltaSeconds
-            if (particle.life <= 0f) particleIterator.remove()
-        }
-        if (fireworksElapsed >= FIREWORK_DURATION) resetFireworks()
-    }
-
-    private fun launchFireworkRocket() {
-        val x = engine.width * (0.15f + fireworkRandom.nextFloat() * 0.7f)
-        val targetY = 46f + fireworkRandom.nextFloat() * 80f
-        val color = FIREWORK_COLORS[fireworkRandom.nextInt(FIREWORK_COLORS.size)]
-        fireworkRockets += FireworkRocket(x, engine.height - 30f, targetY, color)
-    }
-
-    private fun explodeFirework(rocket: FireworkRocket) {
-        val count = 26 + fireworkRandom.nextInt(10)
-        repeat(count) {
-            val angle = fireworkRandom.nextFloat() * (PI * 2).toFloat()
-            val speed = 70f + fireworkRandom.nextFloat() * 120f
-            val particle = FireworkParticle(
-                x = rocket.x,
-                y = rocket.targetY,
-                color = rocket.color,
-                size = 1.8f + fireworkRandom.nextFloat() * 1.6f,
-                life = 0.4f + fireworkRandom.nextFloat() * 0.25f,
-            )
-            particle.velocityX = cos(angle) * speed
-            particle.velocityY = sin(angle) * speed
-            fireworkParticles += particle
-        }
-    }
-
-    private fun drawFireworks(canvas: Canvas) {
-        for (rocket in fireworkRockets) {
-            fillPaint.color = rocket.color
-            canvas.drawRect(rocket.x - 2f, rocket.y - 4f, rocket.x + 2f, rocket.y + 4f, fillPaint)
-            strokePaint.color = rocket.color
-            strokePaint.strokeWidth = 2f
-            canvas.drawLine(rocket.x, rocket.previousY, rocket.x, rocket.y, strokePaint)
-        }
-        for (particle in fireworkParticles) {
-            val alpha = (255f * (particle.life / particle.maxLife)).toInt().coerceIn(0, 255)
-            strokePaint.color = particle.color
-            strokePaint.alpha = alpha
-            strokePaint.strokeWidth = particle.size
-            canvas.drawLine(particle.previousX, particle.previousY, particle.x, particle.y, strokePaint)
-            fillPaint.color = particle.color
-            fillPaint.alpha = alpha
-            canvas.drawCircle(particle.x, particle.y, particle.size * 0.6f, fillPaint)
-        }
-        fillPaint.alpha = 255
-        strokePaint.alpha = 255
-    }
-
-    private class FireworkRocket(
-        val x: Float,
-        y: Float,
-        val targetY: Float,
-        val color: Int,
-    ) {
-        var previousY: Float = y
-        var y: Float = y
-        var velocityY: Float = -(y - targetY) / ROCKET_FLIGHT_SECONDS
-    }
-
-    private class FireworkParticle(
-        var x: Float,
-        var y: Float,
-        val color: Int,
-        val size: Float,
-        life: Float,
-    ) {
-        var previousX: Float = x
-        var previousY: Float = y
-        var velocityX: Float = 0f
-        var velocityY: Float = 0f
-        var life: Float = life
-        val maxLife: Float = life
     }
 
     private fun drawBackground(canvas: Canvas) {
@@ -462,56 +290,31 @@ class GameView @JvmOverloads constructor(
         val right = left + obstacle.width
         val bottom = engine.groundY
         val top = bottom - obstacle.height
-        val width = obstacle.width
-        val height = obstacle.height
-        val plankCount = (width / 13f).toInt().coerceIn(2, 6)
-        val plankWidth = width / plankCount
-        val railTop = top + height * 0.24f
-        val railBottom = top + height * 0.64f
+        val postWidth = 9f
+        val posts = floatArrayOf(
+            left + 3f,
+            left + obstacle.width / 2f - postWidth / 2f,
+            right - 3f - postWidth,
+        )
 
         fillPaint.color = FENCE_DARK
-        canvas.drawRect(left, railTop, right, railTop + 7f, fillPaint)
-        canvas.drawRect(left, railBottom, right, railBottom + 7f, fillPaint)
-
-        for (index in 0 until plankCount) {
-            val plankLeft = left + index * plankWidth
-            val plankRight = plankLeft + plankWidth - 1.5f
-            fillPaint.color = if (index % 2 == 0) FENCE else FENCE_LIGHT
-            canvas.drawRect(plankLeft, top + 6f, plankRight, bottom, fillPaint)
-            val tip = Path().apply {
-                moveTo(plankLeft, top + 6f)
-                lineTo((plankLeft + plankRight) / 2f, top)
-                lineTo(plankRight, top + 6f)
-                close()
-            }
-            canvas.drawPath(tip, fillPaint)
-            fillPaint.color = FENCE_GRAIN
-            canvas.drawRect(
-                plankLeft + plankWidth * 0.3f,
-                top + 12f,
-                plankLeft + plankWidth * 0.3f + 1.5f,
-                bottom - 5f,
-                fillPaint,
-            )
-            fillPaint.color = FENCE_DARK
-            canvas.drawRect(
-                plankLeft + plankWidth * 0.5f - 1f,
-                railTop + 2f,
-                plankLeft + plankWidth * 0.5f + 1f,
-                railTop + 4f,
-                fillPaint,
-            )
-            canvas.drawRect(
-                plankLeft + plankWidth * 0.5f - 1f,
-                railBottom + 2f,
-                plankLeft + plankWidth * 0.5f + 1f,
-                railBottom + 4f,
-                fillPaint,
-            )
+        canvas.drawRect(left + 3f, top + 8f, right - 3f, top + 15f, fillPaint)
+        canvas.drawRect(left + 3f, top + obstacle.height * 0.55f, right - 3f, top + obstacle.height * 0.55f + 8f, fillPaint)
+        for (post in posts) {
+            canvas.drawRect(post, top + 4f, post + postWidth, bottom, fillPaint)
+            canvas.drawRect(post - 2f, top, post + postWidth + 2f, top + 6f, fillPaint)
         }
 
-        fillPaint.color = FENCE_DARK
-        canvas.drawRect(left, bottom - 2f, right, bottom, fillPaint)
+        fillPaint.color = FENCE
+        canvas.drawRect(left + 5f, top + 10f, right - 5f, top + 13f, fillPaint)
+        canvas.drawRect(left + 5f, top + obstacle.height * 0.55f + 2f, right - 5f, top + obstacle.height * 0.55f + 5f, fillPaint)
+        for (post in posts) {
+            canvas.drawRect(post + 2f, top + 7f, post + postWidth - 2f, bottom - 2f, fillPaint)
+        }
+        fillPaint.color = FENCE_LIGHT
+        for (post in posts) {
+            canvas.drawRect(post + 2f, top + 9f, post + 4f, bottom - 5f, fillPaint)
+        }
     }
 
     private fun drawBush(canvas: Canvas, obstacle: GameEngine.Obstacle) {
@@ -592,10 +395,8 @@ class GameView @JvmOverloads constructor(
 
     private fun drawCat(canvas: Canvas) {
         val ducking = engine.ducking && engine.isOnGround
-        val running = engine.state == GameEngine.State.RUNNING && engine.isOnGround
-        val bob = if (running) -abs(sin(animationSeconds * 8f)) * 2f else 0f
         canvas.save()
-        canvas.translate(CAT_X, engine.groundY - engine.jumpOffset + bob)
+        canvas.translate(CAT_X, engine.groundY - engine.jumpOffset)
         if (ducking) canvas.scale(1f, 0.48f) else canvas.scale(0.9f, 1f)
         drawCatShape(canvas)
         canvas.restore()
@@ -618,20 +419,13 @@ class GameView @JvmOverloads constructor(
         }
 
         fillPaint.color = ORANGE_DARK
-        canvas.drawRect(2f, -22f + tailShift, 14f, -14f + tailShift, fillPaint)
-        canvas.drawRect(-4f, -34f + tailShift, 8f, -18f + tailShift, fillPaint)
-        canvas.drawRect(-4f, -46f + tailShift, 10f, -32f + tailShift, fillPaint)
-        canvas.drawRect(2f, -52f + tailShift, 14f, -44f + tailShift, fillPaint)
+        canvas.drawRect(4f, -20f + tailShift, 12f, -14f + tailShift, fillPaint)
+        canvas.drawRect(-2f, -32f + tailShift, 6f, -18f + tailShift, fillPaint)
+        canvas.drawRect(-2f, -42f + tailShift, 8f, -30f + tailShift, fillPaint)
         fillPaint.color = ORANGE
-        canvas.drawRect(0f, -20f + tailShift, 10f, -16f + tailShift, fillPaint)
-        canvas.drawRect(-2f, -32f + tailShift, 6f, -20f + tailShift, fillPaint)
-        canvas.drawRect(-2f, -44f + tailShift, 8f, -34f + tailShift, fillPaint)
-        canvas.drawRect(4f, -50f + tailShift, 12f, -46f + tailShift, fillPaint)
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(-2f, -28f + tailShift, 6f, -25f + tailShift, fillPaint)
-        canvas.drawRect(-2f, -40f + tailShift, 8f, -37f + tailShift, fillPaint)
+        canvas.drawRect(0f, -46f + tailShift, 10f, -38f + tailShift, fillPaint)
         fillPaint.color = CREAM
-        canvas.drawRect(4f, -52f + tailShift, 14f, -48f + tailShift, fillPaint)
+        canvas.drawRect(0f, -46f + tailShift, 10f, -43f + tailShift, fillPaint)
 
         if (engine.isOnGround) {
             fillPaint.color = ORANGE_DARK
@@ -639,7 +433,7 @@ class GameView @JvmOverloads constructor(
             canvas.drawRect(35f - legShift, -13f, 42f - legShift, -2f, fillPaint)
             canvas.drawRect(12f + legShift, -4f, 23f + legShift, 0f, fillPaint)
             canvas.drawRect(33f - legShift, -4f, 44f - legShift, 0f, fillPaint)
-            fillPaint.color = CREAM
+            fillPaint.color = ORANGE
             canvas.drawRect(16f + legShift, -11f, 20f + legShift, -3f, fillPaint)
             canvas.drawRect(37f - legShift, -11f, 41f - legShift, -3f, fillPaint)
         } else {
@@ -648,7 +442,7 @@ class GameView @JvmOverloads constructor(
             canvas.drawRect(36f, -16f, 44f, -8f, fillPaint)
             canvas.drawRect(20f, -9f, 28f, -5f, fillPaint)
             canvas.drawRect(40f, -9f, 48f, -5f, fillPaint)
-            fillPaint.color = CREAM
+            fillPaint.color = ORANGE
             canvas.drawRect(18f, -13f, 22f, -8f, fillPaint)
             canvas.drawRect(39f, -13f, 43f, -8f, fillPaint)
         }
@@ -701,8 +495,6 @@ class GameView @JvmOverloads constructor(
         fillPaint.color = ORANGE
         canvas.drawRect(35f, -43f, 57f, -25f, fillPaint)
         canvas.drawRect(31f, -39f, 61f, -29f, fillPaint)
-        canvas.drawRect(26f, -36f, 31f, -30f, fillPaint)
-        canvas.drawRect(26f, -28f, 31f, -23f, fillPaint)
         fillPaint.color = ORANGE_DARK
         canvas.drawRect(38f, -43f, 42f, -35f, fillPaint)
         canvas.drawRect(46f, -43f, 50f, -33f, fillPaint)
@@ -720,12 +512,7 @@ class GameView @JvmOverloads constructor(
         fillPaint.color = EYE_DARK
         canvas.drawRect(42f, -34f, 44f, -30f, fillPaint)
         canvas.drawRect(54f, -34f, 56f, -30f, fillPaint)
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(40f, -34f, 41.5f, -32.5f, fillPaint)
-        canvas.drawRect(52f, -34f, 53.5f, -32.5f, fillPaint)
 
-        fillPaint.color = CREAM
-        canvas.drawRect(55f, -27f, 64f, -20f, fillPaint)
         fillPaint.color = PINK
         canvas.drawRect(59f, -28f, 63f, -24f, fillPaint)
         fillPaint.color = EYE_DARK
@@ -882,10 +669,6 @@ class GameView @JvmOverloads constructor(
         const val MAX_FRAME_DELTA = 0.032f
         const val RESTART_DELAY_NANOS = 700_000_000L
         const val CAT_X = 42f
-        const val FIREWORK_DURATION = 2f
-        const val FIREWORK_SPAWN_WINDOW = 0.95f
-        const val ROCKET_FLIGHT_SECONDS = 0.3f
-        const val FIREWORK_GRAVITY = 160f
 
         val SKY = Color.rgb(218, 241, 235)
         val SUN = Color.rgb(255, 214, 112)
@@ -900,15 +683,6 @@ class GameView @JvmOverloads constructor(
         val FENCE = Color.rgb(197, 139, 90)
         val FENCE_DARK = Color.rgb(107, 70, 52)
         val FENCE_LIGHT = Color.rgb(222, 170, 112)
-        val FENCE_GRAIN = Color.rgb(176, 120, 74)
-        val FIREWORK_COLORS = intArrayOf(
-            Color.rgb(255, 214, 112),
-            Color.rgb(244, 143, 177),
-            Color.rgb(255, 255, 255),
-            Color.rgb(129, 199, 132),
-            Color.rgb(116, 185, 255),
-            Color.rgb(255, 158, 92),
-        )
         val BUSH = Color.rgb(76, 175, 80)
         val BUSH_DARK = Color.rgb(46, 125, 50)
         val BUSH_LIGHT = Color.rgb(129, 199, 132)

@@ -142,40 +142,4 @@ class GameEngineTest {
 
         assertTrue(fenceSeen)
     }
-
-    @Test
-    fun groupedFencesAreSpawnedTogether() {
-        val engine = GameEngine(random = { 0f })
-        engine.configure(640f, 360f)
-        engine.start()
-        var groupSeen = false
-        var frames = 0
-
-        while (engine.currentMeters < 130 && engine.state == GameEngine.State.RUNNING && frames < 3600) {
-            val nextObstacle = engine.obstacles
-                .filter { it.x + it.width > 60f }
-                .minByOrNull { it.x }
-            if (nextObstacle != null && nextObstacle.x in 80f..150f && engine.isOnGround) {
-                engine.jump()
-            }
-            val sorted = engine.obstacles.sortedBy { it.x }
-            for (index in 0 until sorted.size - 1) {
-                val first = sorted[index]
-                val second = sorted[index + 1]
-                if (first.type == GameEngine.ObstacleType.FENCE &&
-                    second.type == GameEngine.ObstacleType.FENCE &&
-                    second.x > first.x &&
-                    second.x - (first.x + first.width) <= 3f
-                ) {
-                    groupSeen = true
-                }
-            }
-            engine.update(1f / 60f)
-            frames++
-        }
-
-        assertEquals(GameEngine.State.RUNNING, engine.state)
-        assertTrue(groupSeen)
-        assertTrue(engine.currentMeters >= 130)
-    }
 }
