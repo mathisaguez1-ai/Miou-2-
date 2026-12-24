@@ -111,6 +111,46 @@ class GameEngineTest {
     }
 
     @Test
+    fun bushHitboxIsInsetFromTheSprite() {
+        val engine = GameEngine()
+        engine.configure(640f, 360f)
+        val bush = GameEngine.Obstacle(
+            type = GameEngine.ObstacleType.BUSH,
+            x = 100f,
+            width = 40f,
+            height = 40f,
+            bottomOffset = 0f,
+        )
+
+        val bounds = engine.obstacleBounds(bush)
+
+        assertEquals(106f, bounds.left, 0.001f)
+        assertEquals(256f, bounds.top, 0.001f)
+        assertEquals(134f, bounds.right, 0.001f)
+        assertEquals(286f, bounds.bottom, 0.001f)
+    }
+
+    @Test
+    fun fenceHitboxFollowsThePlanks() {
+        val engine = GameEngine()
+        engine.configure(640f, 360f)
+        val fence = GameEngine.Obstacle(
+            type = GameEngine.ObstacleType.FENCE,
+            x = 100f,
+            width = 60f,
+            height = 50f,
+            bottomOffset = 0f,
+        )
+
+        val bounds = engine.obstacleBounds(fence)
+
+        assertEquals(103f, bounds.left, 0.001f)
+        assertEquals(242f, bounds.top, 0.001f)
+        assertEquals(157f, bounds.right, 0.001f)
+        assertEquals(287f, bounds.bottom, 0.001f)
+    }
+
+    @Test
     fun fencesAreGeneratedInLandscape() {
         val engine = GameEngine(random = { 0f })
         engine.configure(640f, 360f)
