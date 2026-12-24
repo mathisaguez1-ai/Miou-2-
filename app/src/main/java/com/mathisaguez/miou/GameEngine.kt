@@ -135,11 +135,26 @@ class GameEngine(
 
     fun obstacleBounds(obstacle: Obstacle): Rect {
         val bottom = groundY - obstacle.bottomOffset
+        val insetX = when (obstacle.type) {
+            ObstacleType.BUSH -> 6f
+            ObstacleType.FENCE -> 3f
+            else -> COLLISION_INSET
+        }
+        val insetTop = when (obstacle.type) {
+            ObstacleType.BUSH -> 8f
+            ObstacleType.FENCE -> 4f
+            else -> COLLISION_INSET
+        }
+        val insetBottom = when (obstacle.type) {
+            ObstacleType.BUSH -> 2f
+            ObstacleType.FENCE -> 1f
+            else -> COLLISION_INSET
+        }
         return Rect(
-            left = obstacle.x + COLLISION_INSET,
-            top = bottom - obstacle.height + COLLISION_INSET,
-            right = obstacle.x + obstacle.width - COLLISION_INSET,
-            bottom = bottom - COLLISION_INSET,
+            left = obstacle.x + insetX,
+            top = bottom - obstacle.height + insetTop,
+            right = obstacle.x + obstacle.width - insetX,
+            bottom = bottom - insetBottom,
         )
     }
 
