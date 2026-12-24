@@ -703,12 +703,19 @@ class GameView @JvmOverloads constructor(
             else -> 0
         }
         val legX = x + offset.toFloat()
-        val bottom = -lift.toFloat()
+        val pawBottom = -lift.toFloat()
+        val kneeY = -10f - lift.toFloat()
+        val lowerShift = if (x < 0f) -2f else 1f
+        val pawShift = 2f
         val legColor = if (far) CAT_ORANGE_DARK else CAT_ORANGE
-        pixelRect(canvas, legX - 2f, -20f, legX + 6f, bottom - 2f, legColor)
-        pixelRect(canvas, legX - 1f, -18f, legX + 5f, bottom - 4f, legColor)
-        pixelRect(canvas, legX - 3f, bottom - 4f, legX + 7f, bottom, legColor)
-        pixelRect(canvas, legX - 1f, bottom - 3f, legX + 5f, bottom - 1f, CAT_CREAM)
+        pixelRect(canvas, legX - 2f, -20f, legX + 6f, kneeY, legColor)
+        pixelRect(canvas, legX - 1f + lowerShift, kneeY - 2f, legX + 5f + lowerShift, pawBottom - 3f, legColor)
+        pixelRect(canvas, legX - 2f + pawShift, pawBottom - 4f, legX + 8f + pawShift, pawBottom, CAT_ORANGE_DARK)
+        pixelRect(canvas, legX - 1f + pawShift, pawBottom - 3f, legX + 7f + pawShift, pawBottom - 1f, legColor)
+        pixelRect(canvas, legX + pawShift, pawBottom - 2f, legX + 6f + pawShift, pawBottom - 1f, CAT_CREAM)
+        if (!far) {
+            pixelRect(canvas, legX, -18f, legX + 3f, kneeY - 2f, CAT_ORANGE_LIGHT)
+        }
     }
 
     private fun drawCatSpritePart(
@@ -901,6 +908,7 @@ class GameView @JvmOverloads constructor(
         val ORANGE_DARK = Color.rgb(180, 75, 35)
         val CAT_ORANGE = Color.rgb(255, 130, 4)
         val CAT_ORANGE_DARK = Color.rgb(250, 80, 15)
+        val CAT_ORANGE_LIGHT = Color.rgb(255, 101, 41)
         val CAT_CREAM = Color.rgb(251, 251, 248)
         val PINK = Color.rgb(244, 143, 177)
         val FIREWORK_COLORS = intArrayOf(
