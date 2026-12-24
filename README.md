@@ -4,9 +4,9 @@ Jeu Android native en paysage inspiré du jeu du dinosaure de Chrome. Incarnez u
 
 ## Fonctionnalités
 
-- Chat roux pixel art avec cycle de marche animé, buissons, clôtures et pigeons volants redessinés dans l’application.
-- Décor de jardin avec herbe, haies, arbres et fleurs pixel art à cinq pétales.
-- Feux d’artifice sonores lors d’un nouveau record.
+- Chat roux pixel art d’après le sprite fourni, avec cycle de marche animé, buissons, clôtures en bois détaillées et pigeons volants.
+- Décor de jardin avec herbe, haies, arbres et de nombreuses fleurs pixel art à cinq pétales, sans traits au sol.
+- Feux d’artifice sonores lors d’un nouveau record et son d’échec si la distance est inférieure au record.
 - Mode paysage avec une interface adaptative.
 - Distance parcourue et record affichés en haut de l’écran.
 - Record conservé localement avec `SharedPreferences`.
