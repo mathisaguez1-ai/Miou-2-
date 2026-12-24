@@ -6,11 +6,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import java.util.Random
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 class GameView @JvmOverloads constructor(
@@ -34,6 +40,9 @@ class GameView @JvmOverloads constructor(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
     }
+    private val pixelPaint = Paint().apply {
+        style = Paint.Style.FILL
+    }
 
     private var lastFrameNanos = 0L
     private var animationSeconds = 0f
@@ -45,10 +54,40 @@ class GameView @JvmOverloads constructor(
     private var trackingTouch = false
     private var duckGesture = false
 
+    private var soundPool: SoundPool? = null
+    private var fireworkSoundId = 0
+    private var fireworkSoundLoaded = false
+    private var pendingFireworkSound = false
+
+    private val fireworkRandom = Random()
+    private val fireworkRockets = mutableListOf<FireworkRocket>()
+    private val fireworkParticles = mutableListOf<FireworkParticle>()
+    private var fireworksActive = false
+    private var fireworksElapsed = 0f
+    private var nextRocketAt = 0f
+
     init {
         isFocusable = true
         isClickable = true
         setBackgroundColor(SKY)
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        soundPool = SoundPool.Builder()
+            .setMaxStreams(4)
+            .setAudioAttributes(audioAttributes)
+            .build()
+        soundPool?.setOnLoadCompleteListener { _, soundId, status ->
+            if (soundId == fireworkSoundId && status == 0) {
+                fireworkSoundLoaded = true
+                if (pendingFireworkSound) {
+                    pendingFireworkSound = false
+                    playFireworkSound()
+                }
+            }
+        }
+        fireworkSoundId = soundPool?.load(context, R.raw.firework_explosion, 1) ?: 0
     }
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
@@ -67,6 +106,8 @@ class GameView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         lastFrameNanos = 0L
+        soundPool?.release()
+        soundPool = null
         super.onDetachedFromWindow()
     }
 
@@ -97,7 +138,9 @@ class GameView @JvmOverloads constructor(
             if (engine.state == GameEngine.State.GAME_OVER && previousState != GameEngine.State.GAME_OVER) {
                 gameOverShownAt = now
                 preferences.edit().putInt(KEY_BEST_METERS, engine.bestMeters).apply()
+                if (engine.isNewRecord) startFireworks()
             }
+            if (fireworksActive) updateFireworks(deltaSeconds)
         }
         previousState = engine.state
 
@@ -108,7 +151,9 @@ class GameView @JvmOverloads constructor(
         drawGame(canvas)
         canvas.restore()
 
-        if (!paused && engine.state == GameEngine.State.RUNNING) postInvalidateOnAnimation()
+        if (!paused && (engine.state == GameEngine.State.RUNNING || fireworksActive)) {
+            postInvalidateOnAnimation()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -162,12 +207,14 @@ class GameView @JvmOverloads constructor(
             GameEngine.State.READY -> {
                 engine.start()
                 animationSeconds = 0f
+                resetFireworks()
             }
             GameEngine.State.RUNNING -> engine.jump()
             GameEngine.State.GAME_OVER -> {
                 if (System.nanoTime() - gameOverShownAt >= RESTART_DELAY_NANOS) {
                     engine.start()
                     animationSeconds = 0f
+                    resetFireworks()
                 }
             }
         }
@@ -186,6 +233,131 @@ class GameView @JvmOverloads constructor(
             GameEngine.State.RUNNING -> Unit
             GameEngine.State.GAME_OVER -> drawGameOverScreen(canvas)
         }
+        if (fireworksActive) drawFireworks(canvas)
+    }
+
+    private fun playFireworkSound() {
+        if (fireworkSoundLoaded) {
+            soundPool?.play(fireworkSoundId, 1f, 1f, 1, 0, 1f)
+        } else {
+            pendingFireworkSound = true
+        }
+    }
+
+    private fun resetFireworks() {
+        fireworksActive = false
+        fireworksElapsed = 0f
+        nextRocketAt = 0f
+        pendingFireworkSound = false
+        fireworkRockets.clear()
+        fireworkParticles.clear()
+    }
+
+    private fun startFireworks() {
+        resetFireworks()
+        fireworksActive = true
+        nextRocketAt = 0.05f
+    }
+
+    private fun updateFireworks(deltaSeconds: Float) {
+        fireworksElapsed += deltaSeconds
+        while (nextRocketAt <= fireworksElapsed && nextRocketAt <= FIREWORK_SPAWN_WINDOW) {
+            launchFireworkRocket()
+            nextRocketAt += 0.2f
+        }
+        val rocketIterator = fireworkRockets.iterator()
+        while (rocketIterator.hasNext()) {
+            val rocket = rocketIterator.next()
+            rocket.previousY = rocket.y
+            rocket.y += rocket.velocityY * deltaSeconds
+            rocket.velocityY += FIREWORK_GRAVITY * 0.25f * deltaSeconds
+            if (rocket.y <= rocket.targetY) {
+                explodeFirework(rocket)
+                rocketIterator.remove()
+            }
+        }
+        val particleIterator = fireworkParticles.iterator()
+        while (particleIterator.hasNext()) {
+            val particle = particleIterator.next()
+            particle.x += particle.velocityX * deltaSeconds
+            particle.y += particle.velocityY * deltaSeconds
+            particle.velocityY += FIREWORK_GRAVITY * deltaSeconds
+            particle.velocityX *= 0.985f
+            particle.life -= deltaSeconds
+            if (particle.life <= 0f) particleIterator.remove()
+        }
+        if (fireworksElapsed >= FIREWORK_DURATION) resetFireworks()
+    }
+
+    private fun launchFireworkRocket() {
+        val x = engine.width * (0.15f + fireworkRandom.nextFloat() * 0.7f)
+        val targetY = 46f + fireworkRandom.nextFloat() * 80f
+        val color = FIREWORK_COLORS[fireworkRandom.nextInt(FIREWORK_COLORS.size)]
+        fireworkRockets += FireworkRocket(x, engine.height - 30f, targetY, color)
+    }
+
+    private fun explodeFirework(rocket: FireworkRocket) {
+        val count = 26 + fireworkRandom.nextInt(10)
+        repeat(count) {
+            val angle = fireworkRandom.nextFloat() * (PI * 2).toFloat()
+            val speed = 70f + fireworkRandom.nextFloat() * 120f
+            val particle = FireworkParticle(
+                x = rocket.x,
+                y = rocket.targetY,
+                color = rocket.color,
+                size = 2f + fireworkRandom.nextFloat() * 2f,
+                life = 0.4f + fireworkRandom.nextFloat() * 0.25f,
+            )
+            particle.velocityX = cos(angle) * speed
+            particle.velocityY = sin(angle) * speed
+            fireworkParticles += particle
+        }
+        playFireworkSound()
+    }
+
+    private fun drawFireworks(canvas: Canvas) {
+        for (rocket in fireworkRockets) {
+            fillPaint.color = rocket.color
+            canvas.drawRect(rocket.x - 2f, rocket.y - 4f, rocket.x + 2f, rocket.y + 4f, fillPaint)
+            canvas.drawRect(rocket.x - 1f, rocket.previousY, rocket.x + 1f, rocket.y, fillPaint)
+        }
+        for (particle in fireworkParticles) {
+            val alpha = (255f * (particle.life / particle.maxLife)).toInt().coerceIn(0, 255)
+            fillPaint.color = particle.color
+            fillPaint.alpha = alpha
+            canvas.drawRect(
+                particle.x - particle.size / 2f,
+                particle.y - particle.size / 2f,
+                particle.x + particle.size / 2f,
+                particle.y + particle.size / 2f,
+                fillPaint,
+            )
+        }
+        fillPaint.alpha = 255
+    }
+
+    private class FireworkRocket(
+        val x: Float,
+        y: Float,
+        val targetY: Float,
+        val color: Int,
+    ) {
+        var previousY: Float = y
+        var y: Float = y
+        var velocityY: Float = -(y - targetY) / ROCKET_FLIGHT_SECONDS
+    }
+
+    private class FireworkParticle(
+        var x: Float,
+        var y: Float,
+        val color: Int,
+        val size: Float,
+        life: Float,
+    ) {
+        var velocityX: Float = 0f
+        var velocityY: Float = 0f
+        var life: Float = life
+        val maxLife: Float = life
     }
 
     private fun drawBackground(canvas: Canvas) {
@@ -258,21 +430,68 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun drawGardenFlowers(canvas: Canvas) {
-        val shift = (engine.distanceMeters * 1.1f) % 90f
-        var x = -shift
+        val shift = (engine.distanceMeters * 1.1f) % 120f
+        var x = 24f - shift
         var index = 0
         while (x < engine.width) {
-            val flowerY = engine.groundY + 12f
-            strokePaint.color = STEM
-            strokePaint.strokeWidth = 2f
-            canvas.drawLine(x + 8f, engine.groundY + 30f, x + 8f, flowerY, strokePaint)
-            fillPaint.color = if (index % 2 == 0) PINK else Color.WHITE
-            canvas.drawRect(x + 3f, flowerY - 6f, x + 13f, flowerY + 2f, fillPaint)
-            fillPaint.color = SUN
-            canvas.drawRect(x + 7f, flowerY - 3f, x + 9f, flowerY - 1f, fillPaint)
-            x += 90f
+            val flowerY = engine.groundY + 14f + (index % 2) * 18f
+            val scale = if (index % 3 == 0) 1.15f else 0.9f
+            val petalColor = when (index % 3) {
+                0 -> PINK
+                1 -> Color.WHITE
+                else -> FLOWER_PURPLE
+            }
+            drawFlower(canvas, x, flowerY, scale, petalColor)
+            x += 120f
             index++
         }
+    }
+
+    private fun drawFlower(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        scale: Float,
+        petalColor: Int,
+        withStem: Boolean = true,
+    ) {
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(scale, scale)
+        if (withStem) {
+            pixelRect(canvas, -1f, 4f, 1f, 23f, STEM)
+            pixelRect(canvas, -7f, 12f, -1f, 15f, STEM)
+            pixelRect(canvas, -7f, 9f, -4f, 13f, BUSH_LIGHT)
+            pixelRect(canvas, 1f, 16f, 7f, 19f, STEM)
+            pixelRect(canvas, 4f, 13f, 7f, 17f, BUSH_LIGHT)
+        }
+        pixelRect(canvas, -3f, -7f, 3f, -3f, FLOWER_DARK)
+        pixelRect(canvas, -7f, -3f, -3f, 3f, FLOWER_DARK)
+        pixelRect(canvas, 3f, -3f, 7f, 3f, FLOWER_DARK)
+        pixelRect(canvas, -6f, 3f, -1f, 7f, FLOWER_DARK)
+        pixelRect(canvas, 1f, 3f, 6f, 7f, FLOWER_DARK)
+        pixelRect(canvas, -2f, -6f, 2f, -3f, petalColor)
+        pixelRect(canvas, -6f, -2f, -3f, 2f, petalColor)
+        pixelRect(canvas, 3f, -2f, 6f, 2f, petalColor)
+        pixelRect(canvas, -5f, 3f, -2f, 6f, petalColor)
+        pixelRect(canvas, 2f, 3f, 5f, 6f, petalColor)
+        pixelRect(canvas, -3f, -3f, 3f, 3f, SUN)
+        pixelRect(canvas, -1f, -1f, 2f, 2f, ORANGE_DARK)
+        pixelRect(canvas, -5f, -2f, -4f, -1f, FLOWER_LIGHT)
+        canvas.restore()
+    }
+
+    private fun pixelRect(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        color: Int,
+    ) {
+        pixelPaint.color = color
+        pixelPaint.alpha = 255
+        canvas.drawRect(left, top, right, bottom, pixelPaint)
     }
 
     private fun drawObstacles(canvas: Canvas) {
@@ -339,12 +558,22 @@ class GameView @JvmOverloads constructor(
         canvas.drawRect(left + width * 0.08f, top + height * 0.58f, left + width * 0.18f, top + height * 0.68f, fillPaint)
 
         if (obstacle.large) {
-            val flowerSize = (width * 0.07f).coerceAtLeast(4f)
-            fillPaint.color = PINK
-            canvas.drawRect(left + width * 0.28f, top + height * 0.28f, left + width * 0.28f + flowerSize, top + height * 0.28f + flowerSize, fillPaint)
-            canvas.drawRect(right - width * 0.34f, top + height * 0.42f, right - width * 0.34f + flowerSize, top + height * 0.42f + flowerSize, fillPaint)
-            fillPaint.color = SUN
-            canvas.drawRect(left + width * 0.28f + flowerSize * 0.33f, top + height * 0.28f + flowerSize * 0.33f, left + width * 0.28f + flowerSize * 0.66f, top + height * 0.28f + flowerSize * 0.66f, fillPaint)
+            drawFlower(
+                canvas,
+                left + width * 0.28f,
+                top + height * 0.28f,
+                0.45f,
+                PINK,
+                withStem = false,
+            )
+            drawFlower(
+                canvas,
+                right - width * 0.34f,
+                top + height * 0.42f,
+                0.4f,
+                Color.WHITE,
+                withStem = false,
+            )
         }
     }
 
@@ -395,134 +624,124 @@ class GameView @JvmOverloads constructor(
 
     private fun drawCat(canvas: Canvas) {
         val ducking = engine.ducking && engine.isOnGround
+        val running = engine.state == GameEngine.State.RUNNING && engine.isOnGround && !ducking
+        val phase = animationSeconds * 10f
+        val bob = if (running) -(abs(sin(phase * 2f)) * 2f).toInt() else 0
         canvas.save()
-        canvas.translate(CAT_X, engine.groundY - engine.jumpOffset)
+        canvas.translate(CAT_X, engine.groundY - engine.jumpOffset + bob.toFloat())
         if (ducking) canvas.scale(1f, 0.48f) else canvas.scale(0.9f, 1f)
-        drawCatShape(canvas)
+        drawCatShape(canvas, running, phase)
         canvas.restore()
     }
 
-    private fun drawCatShape(canvas: Canvas) {
-        val running = engine.state == GameEngine.State.RUNNING && engine.isOnGround
-        val frame = if (running) (animationSeconds * 8f).toInt() % 4 else 0
-        val legShift = when (frame) {
-            0 -> 0f
-            1 -> 3f
-            2 -> 0f
-            else -> -3f
-        }
-        val tailShift = when (frame) {
-            0 -> 0f
-            1 -> -2f
-            2 -> 0f
-            else -> 2f
-        }
-
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(4f, -20f + tailShift, 12f, -14f + tailShift, fillPaint)
-        canvas.drawRect(-2f, -32f + tailShift, 6f, -18f + tailShift, fillPaint)
-        canvas.drawRect(-2f, -42f + tailShift, 8f, -30f + tailShift, fillPaint)
-        fillPaint.color = ORANGE
-        canvas.drawRect(0f, -46f + tailShift, 10f, -38f + tailShift, fillPaint)
-        fillPaint.color = CREAM
-        canvas.drawRect(0f, -46f + tailShift, 10f, -43f + tailShift, fillPaint)
-
-        if (engine.isOnGround) {
-            fillPaint.color = ORANGE_DARK
-            canvas.drawRect(14f + legShift, -13f, 21f + legShift, -2f, fillPaint)
-            canvas.drawRect(35f - legShift, -13f, 42f - legShift, -2f, fillPaint)
-            canvas.drawRect(12f + legShift, -4f, 23f + legShift, 0f, fillPaint)
-            canvas.drawRect(33f - legShift, -4f, 44f - legShift, 0f, fillPaint)
-            fillPaint.color = ORANGE
-            canvas.drawRect(16f + legShift, -11f, 20f + legShift, -3f, fillPaint)
-            canvas.drawRect(37f - legShift, -11f, 41f - legShift, -3f, fillPaint)
+    private fun drawCatShape(canvas: Canvas, running: Boolean, phase: Float) {
+        val airborne = !engine.isOnGround
+        val frontOffset = if (running) {
+            (cos(phase) * 3f).toInt()
+        } else if (airborne) {
+            -2
         } else {
-            fillPaint.color = ORANGE_DARK
-            canvas.drawRect(15f, -16f, 23f, -8f, fillPaint)
-            canvas.drawRect(36f, -16f, 44f, -8f, fillPaint)
-            canvas.drawRect(20f, -9f, 28f, -5f, fillPaint)
-            canvas.drawRect(40f, -9f, 48f, -5f, fillPaint)
-            fillPaint.color = ORANGE
-            canvas.drawRect(18f, -13f, 22f, -8f, fillPaint)
-            canvas.drawRect(39f, -13f, 43f, -8f, fillPaint)
+            0
+        }
+        val backOffset = if (running) -frontOffset else if (airborne) 2 else 0
+        val frontLift = if (running) {
+            (max(0f, sin(phase)) * 4f).toInt()
+        } else if (airborne) {
+            5
+        } else {
+            0
+        }
+        val backLift = if (running) {
+            (max(0f, sin(phase + PI.toFloat())) * 4f).toInt()
+        } else if (airborne) {
+            5
+        } else {
+            0
+        }
+        val tailShift = if (running) (sin(phase) * 2f).toInt() else 0
+        val headBob = if (running) sin(phase * 2f).toInt() else 0
+        val blinking = running && animationSeconds > 0.5f && (animationSeconds % 3.5f) < 0.12f
+        val tailY = tailShift.toFloat()
+
+        pixelRect(canvas, 4f, -20f + tailY, 14f, -14f + tailY, ORANGE_DARK)
+        pixelRect(canvas, -2f, -32f + tailY, 8f, -18f + tailY, ORANGE_DARK)
+        pixelRect(canvas, -4f, -44f + tailY, 8f, -30f + tailY, ORANGE_DARK)
+        pixelRect(canvas, -4f, -54f + tailY, 10f, -42f + tailY, ORANGE_DARK)
+        pixelRect(canvas, 0f, -20f + tailY, 10f, -16f + tailY, ORANGE)
+        pixelRect(canvas, -2f, -32f + tailY, 6f, -20f + tailY, ORANGE)
+        pixelRect(canvas, -2f, -44f + tailY, 6f, -32f + tailY, ORANGE)
+        pixelRect(canvas, 0f, -52f + tailY, 8f, -44f + tailY, ORANGE)
+        pixelRect(canvas, -2f, -28f + tailY, 6f, -25f + tailY, ORANGE_DARK)
+        pixelRect(canvas, -2f, -40f + tailY, 6f, -37f + tailY, ORANGE_DARK)
+        pixelRect(canvas, -4f, -54f + tailY, 10f, -50f + tailY, CREAM)
+
+        drawCatLeg(canvas, 14f + backOffset.toFloat(), backLift)
+        drawCatLeg(canvas, 35f + frontOffset.toFloat(), frontLift)
+
+        pixelRect(canvas, 6f, -31f, 50f, -6f, ORANGE_DARK)
+        pixelRect(canvas, 10f, -35f, 46f, -27f, ORANGE_DARK)
+        pixelRect(canvas, 9f, -28f, 47f, -9f, ORANGE)
+        pixelRect(canvas, 13f, -32f, 43f, -26f, ORANGE)
+        pixelRect(canvas, 20f, -16f, 43f, -9f, CREAM)
+        pixelRect(canvas, 15f, -28f, 19f, -19f, ORANGE_DARK)
+        pixelRect(canvas, 24f, -30f, 28f, -20f, ORANGE_DARK)
+        pixelRect(canvas, 33f, -28f, 37f, -20f, ORANGE_DARK)
+        pixelRect(canvas, 11f, -25f, 15f, -22f, CREAM)
+
+        canvas.save()
+        canvas.translate(0f, headBob.toFloat())
+        pixelRect(canvas, 31f, -42f, 47f, -36f, ORANGE_DARK)
+        pixelRect(canvas, 31f, -52f, 35f, -42f, ORANGE_DARK)
+        pixelRect(canvas, 39f, -48f, 47f, -42f, ORANGE_DARK)
+        pixelRect(canvas, 47f, -46f, 63f, -36f, ORANGE_DARK)
+        pixelRect(canvas, 53f, -52f, 63f, -42f, ORANGE_DARK)
+        pixelRect(canvas, 47f, -48f, 55f, -42f, ORANGE_DARK)
+        pixelRect(canvas, 34f, -49f, 38f, -44f, ORANGE)
+        pixelRect(canvas, 56f, -49f, 60f, -44f, ORANGE)
+        pixelRect(canvas, 35f, -48f, 37f, -45f, PINK)
+        pixelRect(canvas, 57f, -48f, 59f, -45f, PINK)
+
+        pixelRect(canvas, 32f, -46f, 60f, -22f, ORANGE_DARK)
+        pixelRect(canvas, 28f, -42f, 64f, -26f, ORANGE_DARK)
+        pixelRect(canvas, 35f, -43f, 57f, -25f, ORANGE)
+        pixelRect(canvas, 31f, -39f, 61f, -29f, ORANGE)
+        pixelRect(canvas, 38f, -43f, 42f, -35f, ORANGE_DARK)
+        pixelRect(canvas, 46f, -43f, 50f, -33f, ORANGE_DARK)
+        pixelRect(canvas, 54f, -43f, 58f, -35f, ORANGE_DARK)
+        pixelRect(canvas, 32f, -29f, 38f, -25f, CREAM)
+        pixelRect(canvas, 54f, -29f, 60f, -25f, CREAM)
+
+        if (blinking) {
+            pixelRect(canvas, 38f, -33f, 45f, -31f, EYE_DARK)
+            pixelRect(canvas, 50f, -33f, 57f, -31f, EYE_DARK)
+        } else {
+            pixelRect(canvas, 37f, -36f, 45f, -28f, Color.WHITE)
+            pixelRect(canvas, 49f, -36f, 57f, -28f, Color.WHITE)
+            pixelRect(canvas, 40f, -34f, 44f, -30f, EYE_GREEN)
+            pixelRect(canvas, 52f, -34f, 56f, -30f, EYE_GREEN)
+            pixelRect(canvas, 42f, -34f, 44f, -30f, EYE_DARK)
+            pixelRect(canvas, 54f, -34f, 56f, -30f, EYE_DARK)
+            pixelRect(canvas, 40f, -34f, 41f, -32f, Color.WHITE)
+            pixelRect(canvas, 52f, -34f, 53f, -32f, Color.WHITE)
         }
 
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(6f, -31f, 50f, -6f, fillPaint)
-        canvas.drawRect(10f, -35f, 46f, -27f, fillPaint)
-        fillPaint.color = ORANGE
-        canvas.drawRect(9f, -28f, 47f, -9f, fillPaint)
-        canvas.drawRect(13f, -32f, 43f, -26f, fillPaint)
-        fillPaint.color = CREAM
-        canvas.drawRect(20f, -16f, 43f, -9f, fillPaint)
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(15f, -28f, 19f, -19f, fillPaint)
-        canvas.drawRect(24f, -30f, 28f, -20f, fillPaint)
-        canvas.drawRect(33f, -28f, 37f, -20f, fillPaint)
+        pixelRect(canvas, 55f, -27f, 64f, -20f, CREAM)
+        pixelRect(canvas, 59f, -28f, 63f, -24f, PINK)
+        pixelRect(canvas, 58f, -23f, 61f, -21f, EYE_DARK)
+        pixelRect(canvas, 54f, -21f, 58f, -19f, EYE_DARK)
+        pixelRect(canvas, 61f, -29f, 73f, -27f, WHISKER)
+        pixelRect(canvas, 61f, -24f, 73f, -22f, WHISKER)
+        pixelRect(canvas, 27f, -29f, 33f, -27f, WHISKER)
+        pixelRect(canvas, 27f, -24f, 33f, -22f, WHISKER)
+        canvas.restore()
+    }
 
-        fillPaint.color = ORANGE_DARK
-        val leftEar = Path().apply {
-            moveTo(31f, -42f)
-            lineTo(31f, -52f)
-            lineTo(41f, -52f)
-            lineTo(41f, -46f)
-            lineTo(47f, -46f)
-            lineTo(47f, -42f)
-            close()
-        }
-        val rightEar = Path().apply {
-            moveTo(47f, -46f)
-            lineTo(53f, -46f)
-            lineTo(53f, -52f)
-            lineTo(63f, -52f)
-            lineTo(63f, -42f)
-            lineTo(55f, -42f)
-            lineTo(55f, -46f)
-            close()
-        }
-        canvas.drawPath(leftEar, fillPaint)
-        canvas.drawPath(rightEar, fillPaint)
-        fillPaint.color = ORANGE
-        canvas.drawRect(34f, -49f, 38f, -44f, fillPaint)
-        canvas.drawRect(56f, -49f, 60f, -44f, fillPaint)
-        fillPaint.color = PINK
-        canvas.drawRect(35f, -48f, 37f, -45f, fillPaint)
-        canvas.drawRect(57f, -48f, 59f, -45f, fillPaint)
-
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(32f, -46f, 60f, -22f, fillPaint)
-        canvas.drawRect(28f, -42f, 64f, -26f, fillPaint)
-        fillPaint.color = ORANGE
-        canvas.drawRect(35f, -43f, 57f, -25f, fillPaint)
-        canvas.drawRect(31f, -39f, 61f, -29f, fillPaint)
-        fillPaint.color = ORANGE_DARK
-        canvas.drawRect(38f, -43f, 42f, -35f, fillPaint)
-        canvas.drawRect(46f, -43f, 50f, -33f, fillPaint)
-        canvas.drawRect(54f, -43f, 58f, -35f, fillPaint)
-        fillPaint.color = CREAM
-        canvas.drawRect(32f, -29f, 38f, -25f, fillPaint)
-        canvas.drawRect(54f, -29f, 60f, -25f, fillPaint)
-
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(37f, -36f, 45f, -28f, fillPaint)
-        canvas.drawRect(49f, -36f, 57f, -28f, fillPaint)
-        fillPaint.color = EYE_GREEN
-        canvas.drawRect(40f, -34f, 44f, -30f, fillPaint)
-        canvas.drawRect(52f, -34f, 56f, -30f, fillPaint)
-        fillPaint.color = EYE_DARK
-        canvas.drawRect(42f, -34f, 44f, -30f, fillPaint)
-        canvas.drawRect(54f, -34f, 56f, -30f, fillPaint)
-
-        fillPaint.color = PINK
-        canvas.drawRect(59f, -28f, 63f, -24f, fillPaint)
-        fillPaint.color = EYE_DARK
-        canvas.drawRect(58f, -23f, 61f, -21f, fillPaint)
-        canvas.drawRect(54f, -21f, 58f, -19f, fillPaint)
-        fillPaint.color = WHISKER
-        canvas.drawRect(61f, -29f, 73f, -27f, fillPaint)
-        canvas.drawRect(61f, -24f, 73f, -22f, fillPaint)
-        canvas.drawRect(27f, -29f, 33f, -27f, fillPaint)
-        canvas.drawRect(27f, -24f, 33f, -22f, fillPaint)
+    private fun drawCatLeg(canvas: Canvas, x: Float, lift: Int) {
+        val liftY = lift.toFloat()
+        pixelRect(canvas, x - 1f, -14f, x + 9f, -liftY - 2f, ORANGE_DARK)
+        pixelRect(canvas, x + 1f, -12f, x + 7f, -liftY - 4f, ORANGE)
+        pixelRect(canvas, x - 2f, -liftY - 4f, x + 10f, -liftY, ORANGE_DARK)
+        pixelRect(canvas, x, -liftY - 3f, x + 8f, -liftY - 1f, CREAM)
     }
 
     private fun drawCounters(canvas: Canvas) {
@@ -669,6 +888,10 @@ class GameView @JvmOverloads constructor(
         const val MAX_FRAME_DELTA = 0.032f
         const val RESTART_DELAY_NANOS = 700_000_000L
         const val CAT_X = 42f
+        const val FIREWORK_DURATION = 2.4f
+        const val FIREWORK_SPAWN_WINDOW = 0.65f
+        const val ROCKET_FLIGHT_SECONDS = 0.3f
+        const val FIREWORK_GRAVITY = 160f
 
         val SKY = Color.rgb(218, 241, 235)
         val SUN = Color.rgb(255, 214, 112)
@@ -680,6 +903,9 @@ class GameView @JvmOverloads constructor(
         val HEDGE = Color.rgb(105, 158, 95)
         val TREE_TRUNK = Color.rgb(126, 91, 60)
         val STEM = Color.rgb(76, 125, 82)
+        val FLOWER_DARK = Color.rgb(76, 105, 72)
+        val FLOWER_LIGHT = Color.rgb(255, 241, 214)
+        val FLOWER_PURPLE = Color.rgb(178, 132, 210)
         val FENCE = Color.rgb(197, 139, 90)
         val FENCE_DARK = Color.rgb(107, 70, 52)
         val FENCE_LIGHT = Color.rgb(222, 170, 112)
@@ -694,6 +920,14 @@ class GameView @JvmOverloads constructor(
         val ORANGE_DARK = Color.rgb(180, 75, 35)
         val CREAM = Color.rgb(255, 216, 168)
         val PINK = Color.rgb(244, 143, 177)
+        val FIREWORK_COLORS = intArrayOf(
+            Color.rgb(255, 214, 112),
+            Color.rgb(244, 143, 177),
+            Color.rgb(255, 255, 255),
+            Color.rgb(129, 199, 132),
+            Color.rgb(116, 185, 255),
+            Color.rgb(255, 158, 92),
+        )
         val EYE_GREEN = Color.rgb(117, 183, 92)
         val EYE_DARK = Color.rgb(66, 45, 45)
         val WHISKER = Color.rgb(110, 75, 55)
