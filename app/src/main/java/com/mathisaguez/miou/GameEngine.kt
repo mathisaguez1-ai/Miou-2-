@@ -184,34 +184,26 @@ class GameEngine(
 
         when (type) {
             ObstacleType.BUSH -> {
-                if (groupRequested(difficulty)) {
-                    spawnGroup(type)
-                } else {
-                    val largeBush = random() < 0.15f + difficulty * 0.25f
-                    val obstacleWidth = if (largeBush) 48f + random() * 20f else 28f + random() * 16f
-                    val obstacleHeight = if (largeBush) 52f + random() * 24f else 30f + random() * 18f
-                    obstacleList += Obstacle(
-                        type = type,
-                        x = width + 12f,
-                        width = obstacleWidth,
-                        height = obstacleHeight,
-                        bottomOffset = 0f,
-                        large = largeBush,
-                    )
-                }
+                val largeBush = random() < 0.15f + difficulty * 0.25f
+                val obstacleWidth = if (largeBush) 48f + random() * 20f else 28f + random() * 16f
+                val obstacleHeight = if (largeBush) 52f + random() * 24f else 30f + random() * 18f
+                obstacleList += Obstacle(
+                    type = type,
+                    x = width + 12f,
+                    width = obstacleWidth,
+                    height = obstacleHeight,
+                    bottomOffset = 0f,
+                    large = largeBush,
+                )
             }
             ObstacleType.FENCE -> {
-                if (groupRequested(difficulty)) {
-                    spawnGroup(type)
-                } else {
-                    obstacleList += Obstacle(
-                        type = type,
-                        x = width + 12f,
-                        width = 54f + random() * 18f,
-                        height = 42f + random() * 14f,
-                        bottomOffset = 0f,
-                    )
-                }
+                obstacleList += Obstacle(
+                    type = type,
+                    x = width + 12f,
+                    width = 54f + random() * 18f,
+                    height = 42f + random() * 14f,
+                    bottomOffset = 0f,
+                )
             }
             ObstacleType.PIGEON_LOW, ObstacleType.PIGEON_HIGH -> {
                 obstacleList += Obstacle(
@@ -228,31 +220,6 @@ class GameEngine(
         nextSpawnDistance = distanceMeters + max(MIN_SPAWN_GAP, gap)
     }
 
-    private fun groupRequested(difficulty: Float): Boolean =
-        distanceMeters >= GROUP_MIN_DISTANCE && random() < GROUP_CHANCE + difficulty * 0.25f
-
-    private fun spawnGroup(type: ObstacleType) {
-        val groupSize = 2 + if (random() < 0.45f) 1 else 0
-        var nextX = width + 12f
-        var totalWidth = 0f
-        var index = 0
-        while (index < groupSize) {
-            val memberWidth = if (type == ObstacleType.FENCE) 36f + random() * 10f else 24f + random() * 10f
-            if (totalWidth > 0f && totalWidth + memberWidth - GROUP_OVERLAP > MAX_GROUP_WIDTH) break
-            val memberHeight = if (type == ObstacleType.FENCE) 42f + random() * 8f else 30f + random() * 14f
-            obstacleList += Obstacle(
-                type = type,
-                x = nextX,
-                width = memberWidth,
-                height = memberHeight,
-                bottomOffset = 0f,
-            )
-            totalWidth += memberWidth - GROUP_OVERLAP
-            nextX += memberWidth - GROUP_OVERLAP
-            index++
-        }
-    }
-
     private fun endGame() {
         state = State.GAME_OVER
         ducking = false
@@ -266,7 +233,7 @@ class GameEngine(
         const val DEFAULT_WIDTH = 640f
         const val DEFAULT_HEIGHT = 360f
         const val GROUND_MARGIN = 72f
-        const val BASE_SPEED = 198f
+        const val BASE_SPEED = 180f
         const val MAX_SPEED_BONUS = 220f
         const val SPEED_GAIN_PER_METER = 1.4f
         const val METERS_PER_SPEED_UNIT = 24f
@@ -288,9 +255,5 @@ class GameEngine(
         const val LOW_PIGEON_OFFSET = 28f
         const val HIGH_PIGEON_OFFSET = 88f
         const val OBSTACLE_CLEANUP_MARGIN = 20f
-        const val GROUP_MIN_DISTANCE = 90f
-        const val GROUP_CHANCE = 0.10f
-        const val GROUP_OVERLAP = 2f
-        const val MAX_GROUP_WIDTH = 132f
     }
 }
